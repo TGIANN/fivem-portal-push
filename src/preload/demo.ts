@@ -101,6 +101,7 @@ const serverState: ServerState = {
   grants: granted.map((g) => ({ id: g.entityId, name: g.name, author: g.author })),
   checking: false,
   updating: false,
+  step: null,
   checkedAt: new Date(Date.now() - 4 * 60000).toISOString(),
   nextCheck: new Date(Date.now() + 56 * 60000).toISOString(),
   error: null

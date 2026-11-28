@@ -164,6 +164,8 @@ export interface ServerState {
   grants: GrantChoice[]
   checking: boolean
   updating: boolean
+  /** What a running check or update is doing right now. */
+  step: string | null
   checkedAt: string | null
   nextCheck: string | null
   error: string | null

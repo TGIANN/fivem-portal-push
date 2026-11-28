@@ -59,6 +59,8 @@ let checking = false
 let updating = false
 let cancelled = false
 let lastError: string | null = null
+/** What a running check or update is doing, for the window. */
+let step: string | null = null
 let nextCheck: number | null = null
 let timer: NodeJS.Timeout | null = null
 let emitState: (s: ServerState) => void = () => undefined
@@ -81,6 +83,7 @@ export function serverState(): ServerState {
     grants: saved.grants.map(({ id, name, author }) => ({ id, name, author })).sort((a, b) => a.name.localeCompare(b.name)),
     checking,
     updating,
+    step,
     checkedAt: saved.checkedAt,
     nextCheck: nextCheck ? new Date(nextCheck).toISOString() : null,
     error: lastError
@@ -161,6 +164,8 @@ async function build(list: Local[]): Promise<ServerScript[]> {
   const owners = await unzippedOwners([...new Set(list.map((l) => dirname(l.path)))])
 
   return list.map((l): ServerScript => {
+    // Before the granted list was ever read, nothing can be matched or called missing yet.
+    if (!saved.grants.length && !saved.checkedAt) return { ...l, grantId: null, assetName: null, author: null, matchedBy: null, portalVersion: null, status: 'unknown', note: 'Not checked yet.' }
     let grant: Grant | undefined
     let note: string | null = null
     const [matchedBy, known]: [ServerScript['matchedBy'], number | undefined] =
@@ -191,7 +196,12 @@ async function build(list: Local[]): Promise<ServerScript[]> {
     const rec = saved.installed[l.path]
     if (rec && rec.grantId === grant.id && rec.manifest === l.version) row.status = rec.versionId === latest.id ? 'latest' : 'outdated'
     else if (comparable(l.version) && comparable(latest.version)) row.status = compareVersions(bare(l.version), bare(latest.version)) >= 0 ? 'latest' : 'outdated'
-    else return { ...row, status: 'unknown', note: l.version ? `${l.version} and ${latest.version} can not be compared. Update by hand if needed.` : 'fxmanifest.lua has no version. Update by hand if needed.' }
+    else
+      return {
+        ...row,
+        status: 'unknown',
+        note: `${l.version ? `${l.version} and ${latest.version} can not be compared` : 'fxmanifest.lua has no version'}. Update it once by hand and the app tracks it from then on.`
+      }
 
     if (row.status === 'outdated' && !l.escrowed) row.note = 'No .fxap file, so this looks like an open copy. It is only updated by hand.'
     else if (row.status === 'outdated' && matchedBy === 'name') row.note = 'Matched by name only, so the first update is by hand. Updates after that are automatic.'
@@ -234,8 +244,11 @@ export async function checkServers(): Promise<void> {
   lastError = null
   publish()
   try {
+    step = 'Reading your server folders'
+    publish()
     local = await scanLocal(getConfig().servers.dirs)
     if (!scripts) scripts = await build(local)
+    step = 'Reading the granted list'
     publish()
     saved.grants = (await listGrantedAssets()).map((g) => ({
       id: g.grant_id,
@@ -247,12 +260,18 @@ export async function checkServers(): Promise<void> {
     const ids = new Set(saved.grants.map((g) => g.id))
     for (const id of Object.keys(saved.versions)) if (!ids.has(Number(id))) delete saved.versions[id]
 
-    const matched = new Set((await build(local)).map((s) => s.grantId).filter((id): id is number => id !== null))
+    scripts = await build(local)
+    const matched = new Set(scripts.map((s) => s.grantId).filter((id): id is number => id !== null))
+    const stale = saved.grants.filter((g) => matched.has(g.id) && !g.disabled && (g.updatedAt === null || saved.versions[g.id]?.updatedAt !== g.updatedAt))
     let reads = 0
-    for (const grant of saved.grants) {
-      if (!matched.has(grant.id) || grant.disabled) continue
-      if (reads && (grant.updatedAt === null || saved.versions[grant.id]?.updatedAt !== grant.updatedAt)) await wait(1000)
-      if ((await grantVersions(grant)).read) reads++
+    for (const grant of stale) {
+      step = `Reading versions, ${reads + 1} of ${stale.length}`
+      publish()
+      if (reads) await wait(1000)
+      await grantVersions(grant)
+      reads++
+      // Rows fill in as their versions arrive, so a long first check shows its progress.
+      scripts = await build(local)
     }
     saved.checkedAt = new Date().toISOString()
     log('servers', `checked ${local.length} scripts, ${matched.size} matched, ${reads} grants read`)
@@ -262,6 +281,7 @@ export async function checkServers(): Promise<void> {
   } finally {
     if (local) scripts = await build(local).catch(() => scripts)
     checking = false
+    step = null
     save()
     publish()
   }
@@ -393,9 +413,12 @@ export async function updateServers(paths: string[]): Promise<{ done: number; fa
       const s = scripts?.find((r) => r.path === p)
       return s?.assetName && normalize(s.assetName) === normalize(s.name) ? 0 : 1
     }
-    for (const path of [...paths].sort((a, b) => named(a) - named(b))) {
+    const order = [...paths].sort((a, b) => named(a) - named(b))
+    for (const [i, path] of order.entries()) {
       if (cancelled) break
       if (handled.has(path)) continue
+      step = `Updating ${i + 1} of ${order.length}`
+      publish()
       const row = scripts?.find((s) => s.path === path)
       if (!row?.grantId) continue
       const latest = pickVersion(saved.versions[row.grantId]?.versions)
@@ -416,6 +439,7 @@ export async function updateServers(paths: string[]): Promise<{ done: number; fa
     }
   } finally {
     updating = false
+    step = null
     local = await scanLocal(getConfig().servers.dirs).catch(() => local)
     if (local) scripts = await build(local).catch(() => scripts)
     publish()
@@ -441,9 +465,12 @@ export async function linkServerScript(grantId: number | null): Promise<void> {
 async function tick(): Promise<void> {
   timer = null
   nextCheck = null
-  if (serverBusy() || otherBusy()) return rearmServers(5 * 60_000)
+  // Our own check (the one the page started) ends soon; a push or download may take longer.
+  if (serverBusy()) return rearmServers(15_000)
+  if (otherBusy()) return rearmServers(2 * 60_000)
   try {
-    await checkServers()
+    // A check that just finished is fresh enough; another list read would only add requests.
+    if (!saved.checkedAt || Date.now() - Date.parse(saved.checkedAt) > 60_000) await checkServers()
     const due = (scripts ?? []).filter(
       // A name match alone could be another seller's script of the same name, so it waits for a first update by hand.
       (s) => s.status === 'outdated' && s.escrowed && s.grantId !== null && s.matchedBy !== 'name' && failedInstalls.get(s.path) !== pickVersion(saved.versions[s.grantId]?.versions)?.id
