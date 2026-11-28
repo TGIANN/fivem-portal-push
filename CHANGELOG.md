@@ -2,6 +2,18 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.6.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.5.0...v1.6.0) (2026-11-28)
+
+
+### New Features
+
+* keep server folders up to date with granted assets ([1248dcd](https://github.com/TGIANN/fivem-portal-push/commit/1248dcd1b1a3ea16c803e8a62312aa6aa469d61e))
+
+
+### Bug Fixes
+
+* never auto-update name-only matches or replace unrelated bundled folders ([bc7903a](https://github.com/TGIANN/fivem-portal-push/commit/bc7903a6d3903eaed1bbec44f0f6eee32707749d))
+
 ## [1.5.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.4.1...v1.5.0) (2026-11-18)
 
 
