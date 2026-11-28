@@ -2,6 +2,13 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.6.1](https://github.com/TGIANN/fivem-portal-push/compare/v1.6.0...v1.6.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* show server check progress, stop the 5 minute wait when auto update is turned on, and fix the filter tabs ([7744b25](https://github.com/TGIANN/fivem-portal-push/commit/7744b25902e98ff44dffbc0e47502cedc01b0af2))
+
 ## [1.6.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.5.0...v1.6.0) (2026-11-28)
 
 
