@@ -143,8 +143,8 @@ export interface ServerScript {
   grantId: number | null
   assetName: string | null
   author: string | null
-  /** Linked by hand rather than by name. */
-  linked: boolean
+  /** How the asset was found: a hand link, the app's own install, a Download page unpack, or only the name. Name matches are never updated automatically. */
+  matchedBy: 'link' | 'installed' | 'download' | 'name' | null
   portalVersion: string | null
   status: ServerScriptStatus
   /** Why the status is what it is, when that is not obvious. */

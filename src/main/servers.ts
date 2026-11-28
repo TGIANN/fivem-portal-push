@@ -163,8 +163,14 @@ async function build(list: Local[]): Promise<ServerScript[]> {
   return list.map((l): ServerScript => {
     let grant: Grant | undefined
     let note: string | null = null
-    const linked = links[l.path] !== undefined
-    const known = links[l.path] ?? saved.installed[l.path]?.grantId ?? owners.get(l.path)
+    const [matchedBy, known]: [ServerScript['matchedBy'], number | undefined] =
+      links[l.path] !== undefined
+        ? ['link', links[l.path]]
+        : saved.installed[l.path]
+          ? ['installed', saved.installed[l.path].grantId]
+          : owners.has(l.path)
+            ? ['download', owners.get(l.path)]
+            : ['name', undefined]
     if (known !== undefined) {
       grant = byId.get(known)
       if (!grant) note = 'The linked asset is no longer granted to you.'
@@ -173,7 +179,7 @@ async function build(list: Local[]): Promise<ServerScript[]> {
       if (same.length === 1) grant = same[0]
       else if (same.length > 1) note = `${same.length} granted assets have this name. Link the right one.`
     }
-    const row: ServerScript = { ...l, grantId: grant?.id ?? null, assetName: grant?.name ?? null, author: grant?.author ?? null, linked, portalVersion: null, status: 'unmatched', note }
+    const row: ServerScript = { ...l, grantId: grant?.id ?? null, assetName: grant?.name ?? null, author: grant?.author ?? null, matchedBy: grant ? matchedBy : null, portalVersion: null, status: 'unmatched', note }
     if (!grant) return row
     if (grant.disabled) return { ...row, status: 'unknown', note: 'Disabled on the portal.' }
     const cached = saved.versions[grant.id]
@@ -188,6 +194,7 @@ async function build(list: Local[]): Promise<ServerScript[]> {
     else return { ...row, status: 'unknown', note: l.version ? `${l.version} and ${latest.version} can not be compared. Update by hand if needed.` : 'fxmanifest.lua has no version. Update by hand if needed.' }
 
     if (row.status === 'outdated' && !l.escrowed) row.note = 'No .fxap file, so this looks like an open copy. It is only updated by hand.'
+    else if (row.status === 'outdated' && matchedBy === 'name') row.note = 'Matched by name only, so the first update is by hand. Updates after that are automatic.'
     return row
   })
 }
@@ -345,7 +352,8 @@ async function install(row: ServerScript): Promise<string[]> {
     for (const from of found) {
       if (from === main) continue
       const same = (scripts ?? []).filter((s) => s.server === row.server && s.name.toLowerCase() === basename(from).toLowerCase())
-      if (same.length === 1 && (same[0].grantId === null || same[0].grantId === grant.id)) targets.push({ from, to: same[0] })
+      // Only a folder already tied to this asset, and only an escrowed one: a library the seller bundled must not replace the server's own copy.
+      if (same.length === 1 && same[0].grantId === grant.id && same[0].matchedBy !== 'name' && same[0].escrowed) targets.push({ from, to: same[0] })
       else left.push(basename(from))
     }
 
@@ -437,7 +445,8 @@ async function tick(): Promise<void> {
   try {
     await checkServers()
     const due = (scripts ?? []).filter(
-      (s) => s.status === 'outdated' && s.escrowed && s.grantId !== null && failedInstalls.get(s.path) !== pickVersion(saved.versions[s.grantId]?.versions)?.id
+      // A name match alone could be another seller's script of the same name, so it waits for a first update by hand.
+      (s) => s.status === 'outdated' && s.escrowed && s.grantId !== null && s.matchedBy !== 'name' && failedInstalls.get(s.path) !== pickVersion(saved.versions[s.grantId]?.versions)?.id
     )
     if (due.length) {
       log('servers', `automatic update of ${due.map((s) => s.name).join(', ')}`)

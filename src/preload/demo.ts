@@ -81,7 +81,7 @@ const granted: Downloadable[] = (
 const serverDir = 'D:\\FXServer\\server-data\\resources'
 const serverRow = (name: string, folder: string, version: string | null, portal: string | null, grant: [number, string, string] | null, extra: Partial<ServerScript> = {}): ServerScript => {
   const status = !grant ? 'unmatched' : !portal || !version ? 'unknown' : version === portal ? 'latest' : 'outdated'
-  return { path: `${serverDir}\\${folder}\\${name}`, name, server: serverDir, folder, version, escrowed: true, grantId: grant?.[0] ?? null, assetName: grant?.[1] ?? null, author: grant?.[2] ?? null, linked: false, portalVersion: portal, status, note: null, ...extra }
+  return { path: `${serverDir}\\${folder}\\${name}`, name, server: serverDir, folder, version, escrowed: true, grantId: grant?.[0] ?? null, assetName: grant?.[1] ?? null, author: grant?.[2] ?? null, matchedBy: grant ? 'installed' : null, portalVersion: portal, status, note: null, ...extra }
 }
 const serverScripts: ServerScript[] = [
   serverRow('bodycam', '[scripts]', '1.2.0', '1.3.1', [90000, 'bodycam', 'Northwind Studio']),
@@ -89,7 +89,7 @@ const serverScripts: ServerScript[] = [
   serverRow('mdt', '[police]', '3.4.0', '3.5.2', [90005, 'mdt', 'Pacific Devs']),
   serverRow('dealership', '[scripts]', '1.8.0', '1.8.0', [90001, 'dealership', 'Northwind Studio']),
   serverRow('racing-ui', '[scripts]', '0.9.3', '0.9.3', [90006, 'racing-ui', 'Pacific Devs']),
-  serverRow('lockpick', '[minigames]', '1.0.1', '1.0.1', [90004, 'lockpick-minigame', 'Lowrider Labs'], { linked: true }),
+  serverRow('lockpick', '[minigames]', '1.0.1', '1.0.1', [90004, 'lockpick-minigame', 'Lowrider Labs'], { matchedBy: 'link' }),
   serverRow('weather-sync', '[scripts]', null, '2.2.0', [90007, 'weather-sync', 'Blocky Maps'], { note: 'fxmanifest.lua has no version. Update by hand if needed.' }),
   serverRow('tgiann-core', '[tgiann]', '1.6.0', '1.7.0', [90010, 'tgiann-core', 'TGIANN'], { escrowed: false, note: 'No .fxap file, so this looks like an open copy. It is only updated by hand.' }),
   serverRow('oxmysql', '[standalone]', '2.11.2', null, null),

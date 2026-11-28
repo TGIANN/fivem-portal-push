@@ -76,7 +76,7 @@ function GrantPicker({ script, grants, disabled, children }: { script: ServerScr
             {error && <p className="p-2.5 text-footnote text-red">{error}</p>}
             <Command.List className="max-h-72 overflow-y-auto">
               <Command.Empty className="p-2.5 text-footnote text-label-2">{grants.length ? 'No granted asset matches' : 'Check the portal first to list your granted assets'}</Command.Empty>
-              {script.linked && (
+              {script.matchedBy === 'link' && (
                 <Command.Item value="match by name automatically" onSelect={() => pick(null)} className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-label-2 data-[selected=true]:bg-fill">
                   <span className="w-3.5" />
                   Match by name again
@@ -299,7 +299,7 @@ export default function ServersPage({ config, auth, account, waiting, onLogin, o
                           <span className="flex items-center gap-2">
                             <span className="truncate font-medium">{s.name}</span>
                             {s.grantId !== null && !s.escrowed && <Tag tone="orange">Open copy</Tag>}
-                            {s.linked && <Tag>Linked</Tag>}
+                            {s.matchedBy === 'link' && <Tag>Linked</Tag>}
                           </span>
                           <span className="flex min-w-0 items-center gap-1 text-caption text-label-2">
                             {s.folder && <span className="shrink-0">{s.folder}</span>}
