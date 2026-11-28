@@ -9,7 +9,7 @@ const skipDirs = new Set(['node_modules', '.git', '.github', '.vscode', 'stream'
 const maxDepth = 6
 const maxGitProcesses = 8
 
-async function findResources(dir: string, depth: number, out: string[]): Promise<void> {
+export async function findResources(dir: string, depth: number, out: string[]): Promise<void> {
   if (existsSync(join(dir, 'fxmanifest.lua'))) {
     out.push(dir)
     return
@@ -25,7 +25,8 @@ async function findResources(dir: string, depth: number, out: string[]): Promise
 
   await Promise.all(
     entries
-      .filter((e) => e.isDirectory() && !skipDirs.has(e.name) && !e.name.endsWith('-nonbuild'))
+      // <server folder>.portal-push holds the Server page's backups of old script folders.
+      .filter((e) => e.isDirectory() && !skipDirs.has(e.name) && !e.name.endsWith('-nonbuild') && !e.name.endsWith('.portal-push'))
       .map((e) => findResources(join(dir, e.name), depth + 1, out))
   )
 }

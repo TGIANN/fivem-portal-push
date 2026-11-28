@@ -111,13 +111,41 @@ function TestRow({ target, ready }: { target: UpdateTarget; ready: boolean }) {
   )
 }
 
-function BuildFolders({ dirs, onSave }: { dirs: string[]; onSave: (dirs: string[]) => void }) {
+/** A list of paths or patterns as chips, with an input to add one. */
+function PatternRows({ items, placeholder, addLabel, onSave }: { items: string[]; placeholder: string; addLabel: string; onSave: (items: string[]) => void }) {
   const [draft, setDraft] = useState('')
   const add = () => {
     if (!draft.trim()) return
-    onSave([...dirs, draft])
+    onSave([...items, draft])
     setDraft('')
   }
+  return (
+    <>
+      {items.length > 0 && (
+        <Row className="flex-wrap gap-1.5">
+          {items.map((item) => (
+            <span key={item} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-fill pr-1 pl-2.5 font-mono text-footnote">
+              {item}
+              <button
+                onClick={() => onSave(items.filter((d) => d !== item))}
+                aria-label={`Remove ${item}`}
+                className="grid size-5 cursor-pointer place-items-center rounded text-caption text-label-3 transition-colors duration-150 hover:text-red"
+              >
+                <FontAwesomeIcon icon={faXmark} />
+              </button>
+            </span>
+          ))}
+        </Row>
+      )}
+      <Row>
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={placeholder} spellCheck={false} className={inputClass} />
+        <Button variant="tinted" size="icon" icon={faPlus} aria-label={addLabel} disabled={!draft.trim()} onClick={add} />
+      </Row>
+    </>
+  )
+}
+
+function BuildFolders({ dirs, onSave }: { dirs: string[]; onSave: (dirs: string[]) => void }) {
   const isDefault = dirs.length === defaultBuildDirs.length && dirs.every((d, i) => d === defaultBuildDirs[i])
 
   return (
@@ -131,33 +159,7 @@ function BuildFolders({ dirs, onSave }: { dirs: string[]; onSave: (dirs: string[
       }
       footer="Paths from the script folder. A change inside one of these is a single line in the changelog, telling buyers to replace the whole folder."
     >
-      {dirs.length > 0 && (
-        <Row className="flex-wrap gap-1.5">
-          {dirs.map((dir) => (
-            <span key={dir} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-fill pr-1 pl-2.5 font-mono text-footnote">
-              {dir}
-              <button
-                onClick={() => onSave(dirs.filter((d) => d !== dir))}
-                aria-label={`Remove ${dir}`}
-                className="grid size-5 cursor-pointer place-items-center rounded text-caption text-label-3 transition-colors duration-150 hover:text-red"
-              >
-                <FontAwesomeIcon icon={faXmark} />
-              </button>
-            </span>
-          ))}
-        </Row>
-      )}
-      <Row>
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
-          placeholder="Add a folder like web/app"
-          spellCheck={false}
-          className={inputClass}
-        />
-        <Button variant="tinted" size="icon" icon={faPlus} aria-label="Add folder" disabled={!draft.trim()} onClick={add} />
-      </Row>
+      <PatternRows items={dirs} placeholder="Add a folder like web/app" addLabel="Add folder" onSave={onSave} />
     </Group>
   )
 }
@@ -352,6 +354,21 @@ export default function SettingsButton({ config, onConfig, appUpdate, onShowUpda
               </Group>
 
               <BuildFolders dirs={config.buildDirs} onSave={(dirs) => run(() => window.api.setBuildDirs(dirs))} />
+
+              <Group
+                header="Server updates"
+                boxClassName="bg-elevated"
+                footer="When the Server page installs a new version, files of the old folder that match these patterns are copied over the new one, for example config.lua or data/. A carried over config may miss options the new version added. With backups off, the old folder is deleted."
+              >
+                <Row>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body">Back up the old folder</span>
+                    <span className="block text-caption text-label-2">Moved to &lt;server folder&gt;.portal-push\backups, the newest 3 of each script are kept</span>
+                  </span>
+                  <Switch checked={config.servers.backup} onCheckedChange={(v) => run(() => window.api.setServerSettings({ backup: v }))} label="Back up the old folder" />
+                </Row>
+                <PatternRows items={config.servers.keep} placeholder="Keep a file like config.lua or data/" addLabel="Add pattern" onSave={(keep) => run(() => window.api.setServerSettings({ keep }))} />
+              </Group>
 
               {appUpdate && <AppVersion state={appUpdate} onShowUpdate={onShowUpdate} />}
             </div>

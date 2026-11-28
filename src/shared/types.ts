@@ -111,6 +111,71 @@ export interface EncryptProgress {
   progress?: number
 }
 
+/** Keeping the scripts in a FiveM server folder up to date with the assets granted to you. */
+export interface ServerSettings {
+  /** Server folders; every folder with an fxmanifest.lua under them is a script. */
+  dirs: string[]
+  /** Check and install new versions on a timer while the app is open. */
+  auto: boolean
+  /** Minutes between automatic checks. */
+  interval: number
+  /** Move the old folder to backups instead of deleting it. */
+  backup: boolean
+  /** Files of the old folder copied over the new version, as zip-rule patterns (config.lua, data/*.json). */
+  keep: string[]
+  /** Scripts linked to a granted asset by hand: script path to grant id. */
+  links: Record<string, number>
+}
+
+export type ServerScriptStatus = 'latest' | 'outdated' | 'unknown' | 'unmatched'
+
+export interface ServerScript {
+  path: string
+  name: string
+  /** The server folder it was found in. */
+  server: string
+  /** The folders between the server folder and the script, like [tgiann]. */
+  folder: string
+  /** From fxmanifest.lua. */
+  version: string | null
+  /** Has the .fxap file of an Asset Escrow copy. Only these are updated automatically. */
+  escrowed: boolean
+  grantId: number | null
+  assetName: string | null
+  author: string | null
+  /** Linked by hand rather than by name. */
+  linked: boolean
+  portalVersion: string | null
+  status: ServerScriptStatus
+  /** Why the status is what it is, when that is not obvious. */
+  note: string | null
+}
+
+export interface GrantChoice {
+  id: number
+  name: string
+  author: string | null
+}
+
+export interface ServerState {
+  /** null until the first scan. */
+  scripts: ServerScript[] | null
+  /** The granted assets of the last check, to link a script by hand. */
+  grants: GrantChoice[]
+  checking: boolean
+  updating: boolean
+  checkedAt: string | null
+  nextCheck: string | null
+  error: string | null
+}
+
+export interface ServerProgress {
+  path: string
+  status: 'running' | 'done' | 'error'
+  message?: string
+  progress?: number
+}
+
 export interface PortalAssetDetail {
   id: number
   name: string
@@ -199,6 +264,7 @@ export interface AppConfig {
   downloadDir: string | null
   /** Unpack bulk downloads into folders instead of keeping the zips. */
   downloadExtract: boolean
+  servers: ServerSettings
   /** Which secrets are saved. The values never leave the main process. */
   secrets: Record<SecretName, boolean>
 }

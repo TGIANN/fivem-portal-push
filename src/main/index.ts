@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto'
 import { existsSync, statSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import { cleanBuildDirs } from '../shared/buildDirs'
-import type { BundleSpec, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
+import type { BundleSpec, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
 import { checkAppUpdate, downloadAppUpdate, getAppUpdate, installAppUpdate, startAppUpdates } from './appUpdate'
 import { pickPack, safeName } from './archive'
 import { browserLogin, cancelBrowserLogin, extensionDir } from './browserLogin'
@@ -20,6 +20,7 @@ import { push } from './push'
 import { takeScreenshots } from './screenshots'
 import { scanScripts } from './scripts'
 import { setSecret } from './secrets'
+import { cancelServers, checkServers, linkServerScript, realServerDir, rearmServers, rescanServers, serverBusy, serverDirProblem, serverState, startServers, updateServers, workDir } from './servers'
 import { getConfig, updateConfig } from './store'
 import { apiRoles, checkTarget, discordRoles, imageExtensions, postUpdate, tebexPackages, webhookPattern } from './updates'
 import { isBetaVersion, ownVersion, versionFormat } from '../shared/version'
@@ -188,6 +189,7 @@ handle('settings:gitDefault', (value: boolean) =>
 
 handle('push:start', async (req: PushRequest) => {
   if (pushing) throw new Error('A push is already running')
+  if (serverBusy()) throw new Error(serversRunning)
   checkImages(req.update)
   if (!versionFormat.test(req.version)) throw new Error(`${req.version} is not a valid version`)
   const scriptPath = checkScript(req.scriptPath)
@@ -264,6 +266,7 @@ handle('downloads:open', () => {
 })
 handle('downloads:start', async (keys: string[]) => {
   if (downloading) throw new Error('A download is already running')
+  if (serverBusy()) throw new Error(serversRunning)
   const { downloadDir, downloadExtract } = getConfig()
   if (!downloadDir) throw new Error('Pick a download folder first')
   downloading = true
@@ -346,6 +349,7 @@ handle('encrypt:open', (id: string, which: 'source' | 'target') => {
 })
 handle('encrypt:run', async (id: string) => {
   if (pushing) throw new Error('A push or another encryption is already running')
+  if (serverBusy()) throw new Error(serversRunning)
   const job = jobOf(id)
   const previous = ownVersion(job)
   // The first run on an asset publishes the folder to everyone who has the asset, so it is confirmed here, outside the page.
@@ -395,6 +399,78 @@ handle('encrypt:run', async (id: string) => {
 handle('encrypt:cancel', () => {
   cancelPush = true
 })
+// ---------- Server updates ----------
+
+const serversRunning = 'Server scripts are being checked or updated. Wait for it to finish, or cancel it on the Server page.'
+const intervals = [15, 30, 60, 180, 360]
+
+handle('servers:get', () => serverState())
+handle('servers:addDir', async () => {
+  const res = await dialog.showOpenDialog(win!, { title: 'Add server folder', properties: ['openDirectory'] })
+  if (res.canceled || !res.filePaths[0]) return getConfig()
+  const dirs = getConfig().servers.dirs
+  const problem = serverDirProblem(res.filePaths[0], dirs)
+  if (problem) throw new Error(problem)
+  const cfg = updateConfig((c) => c.servers.dirs.push(realServerDir(res.filePaths[0])))
+  await rescanServers()
+  rearmServers()
+  return cfg
+})
+handle('servers:removeDir', async (dir: string) => {
+  const cfg = updateConfig((c) => (c.servers.dirs = c.servers.dirs.filter((d) => d !== dir)))
+  await rescanServers()
+  rearmServers()
+  return cfg
+})
+handle('servers:check', () => checkServers())
+handle('servers:update', async (paths: string[]) => {
+  if (pushing || downloading) throw new Error('Wait for the push, encryption or download to finish first.')
+  if (!Array.isArray(paths)) throw new Error('Bad list')
+  // Only scripts of the last scan, so the window can not name a folder elsewhere.
+  const rows = (serverState().scripts ?? []).filter((s) => paths.includes(s.path) && s.grantId !== null)
+  const open = rows.filter((s) => !s.escrowed)
+  if (open.length) {
+    const { response } = await dialog.showMessageBox(win!, {
+      type: 'warning',
+      buttons: ['Update', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Server scripts',
+      message: open.length === 1 ? `Replace ${open[0].name} with the portal version?` : `Replace ${open.length} scripts with the portal version?`,
+      detail: `${open.map((s) => s.name).join(', ')} ${open.length === 1 ? 'has' : 'have'} no .fxap file, so ${open.length === 1 ? 'it looks' : 'they look'} like open source copies. The portal version is the encrypted build.`
+    })
+    if (response !== 0) return { done: 0, failed: 0 }
+  }
+  return updateServers(rows.map((s) => s.path))
+})
+handle('servers:cancel', () => cancelServers())
+handle('servers:settings', (patch: Partial<Pick<ServerSettings, 'auto' | 'interval' | 'backup' | 'keep'>>) => {
+  const cfg = updateConfig((c) => {
+    if (typeof patch.auto === 'boolean') c.servers.auto = patch.auto
+    if (typeof patch.backup === 'boolean') c.servers.backup = patch.backup
+    if (intervals.includes(patch.interval as number)) c.servers.interval = patch.interval as number
+    if (Array.isArray(patch.keep)) c.servers.keep = [...new Set(patch.keep.map((p) => String(p).trim().replace(/\\/g, '/')).filter(Boolean))].slice(0, 50)
+  })
+  // Turning auto on checks in a few seconds; any other change keeps the plan.
+  if (patch.auto !== undefined || patch.interval !== undefined) rearmServers(patch.auto ? 3000 : undefined)
+  return cfg
+})
+handle('servers:link', async (path: string, grantId: number | null) => {
+  if (!(serverState().scripts ?? []).some((s) => s.path === path)) throw new Error('This script is not in your server folders')
+  if (grantId !== null && !serverState().grants.some((g) => g.id === grantId)) throw new Error('This asset is not granted to you')
+  updateConfig((c) => {
+    if (grantId === null) delete c.servers.links[path]
+    else c.servers.links[path] = grantId
+  })
+  await linkServerScript(grantId)
+})
+handle('servers:openBackups', (server: string) => {
+  if (!getConfig().servers.dirs.includes(server)) throw new Error('Not one of your server folders')
+  const dir = join(workDir(server), 'backups')
+  if (!existsSync(dir)) throw new Error('No backups yet')
+  return shell.openPath(dir)
+})
+
 handle('checks:run', (scriptPath: string) => runChecks(checkScript(scriptPath)))
 handle('checks:allow', (scriptPath: string, id: string, allowed: boolean) => {
   const name = basename(checkScript(scriptPath))
@@ -413,7 +489,7 @@ handle('appUpdate:get', () => getAppUpdate())
 handle('appUpdate:check', () => checkAppUpdate())
 handle('appUpdate:download', () => downloadAppUpdate())
 handle('appUpdate:install', () => {
-  if (pushing || downloading) throw new Error('Wait for the push, encryption or download to finish before restarting.')
+  if (pushing || downloading || serverBusy()) throw new Error('Wait for the push, encryption, download or server update to finish before restarting.')
   installAppUpdate()
 })
 
@@ -466,6 +542,11 @@ if (!demo && !app.requestSingleInstanceLock()) {
       win.webContents.once('did-finish-load', () => {
         openScript(scriptArg(process.argv))
         startAppUpdates((state) => win?.webContents.send('appUpdate:state', state))
+        startServers(
+          (state) => win?.webContents.send('servers:state', state),
+          (p) => win?.webContents.send('servers:progress', p),
+          () => pushing || downloading
+        )
       })
     }
 

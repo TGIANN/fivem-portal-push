@@ -8,6 +8,7 @@ import AppUpdateDialog from './components/AppUpdateDialog'
 import DownloadsPage from './components/DownloadsPage'
 import EncryptPage from './components/EncryptPage'
 import ScriptPanel from './components/ScriptPanel'
+import ServersPage from './components/ServersPage'
 import NavRail, { type Page } from './components/NavRail'
 import Sidebar from './components/Sidebar'
 import Toolbar from './components/Toolbar'
@@ -127,12 +128,14 @@ export default function App() {
         </div>
         {appUpdate?.version && <AppUpdateDialog state={appUpdate} open={updateOpen} onOpenChange={setUpdateOpen} />}
         {config &&
-          (['downloads', 'encrypt'] as const).map(
+          (['downloads', 'encrypt', 'servers'] as const).map(
             (p) =>
               visited[p] && (
                 <main key={p} className={page === p ? 'flex min-w-0 flex-1 flex-col' : 'hidden'}>
                   {p === 'downloads' ? (
                     <DownloadsPage config={config} auth={auth} account={account} waiting={waiting === 'browser'} onLogin={() => login('browser')} onAuthError={onAuthError} onConfig={setConfig} />
+                  ) : p === 'servers' ? (
+                    <ServersPage config={config} auth={auth} account={account} waiting={waiting === 'browser'} onLogin={() => login('browser')} onAuthError={onAuthError} onConfig={setConfig} />
                   ) : (
                     <EncryptPage config={config} auth={auth} account={account} waiting={waiting === 'browser'} onLogin={() => login('browser')} onAuthError={onAuthError} onConfig={setConfig} />
                   )}

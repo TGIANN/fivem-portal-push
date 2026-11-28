@@ -77,4 +77,9 @@ export async function takeScreenshots(win: BrowserWindow): Promise<void> {
   await click('main section button', 'Encrypt')
   await wait(2800)
   await shot('screenshot-encrypt.png')
+
+  await click('nav button', 'Server')
+  await click('main button', 'All')
+  await wait(500)
+  await shot('screenshot-servers.png')
 }

@@ -24,7 +24,7 @@ Shipping an update to a paid FiveM resource used to look like this: open `fxmani
 
 ## Features
 
-The bar on the left has three pages: **Push** uploads one script at a time, **Escrow** runs a whole server folder through Asset Escrow, and **Download** gets many assets from your account at once.
+The bar on the left has four pages: **Push** uploads one script at a time, **Escrow** runs a whole server folder through Asset Escrow, **Download** gets many assets from your account at once, and **Server** keeps the scripts in your server folders up to date.
 
 - **Every script in one list.** Point it at your `resources` folders; every folder with an `fxmanifest.lua` shows up, with scripts that have uncommitted changes on top. Search, filter and sort by name, version or last push.
 - **Knows what is live.** Shows the versions already on the portal next to the one in `fxmanifest.lua` and suggests the next version, so you never upload the same number twice.
@@ -48,6 +48,7 @@ The bar on the left has three pages: **Push** uploads one script at a time, **Es
 - **Download any version.** Every active version of the linked asset has a download button, and **Download latest** saves the newest one. You get the encrypted zip the portal serves.
 - **Download many assets at once.** The **Download** page lists the assets granted to you and the ones you created. Tick as many as you like, or **Select updated** for the ones that changed since your last download, and they download one after another into one folder. Turn on **Unzip into folders** to get folders instead of zips. See [Download assets](#download-assets).
 - **Escrow a whole server folder.** The **Escrow** page zips a folder of open scripts (for example `[our-need-cfx]`), uploads it to one portal asset, picks the version number itself, waits until the portal has encrypted it, downloads the result and replaces another folder (for example `[our-cfx]`) with it. One click instead of zipping, deleting the old version, uploading, downloading and unpacking by hand. See [Server escrow](#server-escrow).
+- **Keep a server up to date.** The **Server** page finds every script in your server folders, matches them with the assets granted to you and shows which ones are outdated. Update one, all of them, or turn on automatic updates and the app installs new versions on a timer while it is open. See [Server updates](#server-updates).
 - **Updates itself.** The installed app finds new releases on GitHub, shows the notes and installs them. The portable exe links to the download page.
 - **Optional GitHub step.** Commits only that resource folder as `<name> <version>` and pushes the current branch.
 - **Log in with the browser you already use.** No passwords and no copied cookies (see below).
@@ -99,7 +100,7 @@ The bar on the left has three pages: **Push** uploads one script at a time, **Es
 5. If an update post target is on, it sends the update notes to your API and/or Discord.
 6. If the GitHub switch is on, it commits only that folder and pushes.
 
-The gear button at the bottom of the left bar opens **Settings**: app updates, the build folders for the changelog, which switches start on for every script, and the connections for the update API, Discord and Tebex.
+The gear button at the bottom of the left bar opens **Settings**: app updates, the build folders for the changelog, which switches start on for every script, what happens to old folders on server updates, and the connections for the update API, Discord and Tebex.
 
 The changelog is stored as the changelog of that portal version. The asset description is not touched.
 
@@ -213,6 +214,22 @@ Several folder pairs can be saved, for example one per server. The target can no
 
 Files the zip rules always skip (`server.cfg`, `.env*`, `*.key`, `*.pem` and the others listed under [Zip rules](#zip-rules)) do not reach the target folder either.
 
+## Server updates
+
+<p align="center">
+  <img src="docs/screenshot-servers.png" alt="Server page with outdated scripts and automatic updates on" width="100%">
+</p>
+
+The **Server** page keeps the scripts you bought up to date in your server. Add the folder that holds your resources (for example `server-data/resources`); every folder with an `fxmanifest.lua` under it shows up, `[category]` folders included.
+
+- **Matching.** A script is matched to an asset granted to you: first a link you picked by hand, then the asset the app last installed there, then the asset the Download page unpacked there, then the same name (case, spaces and dashes ignored). Your own assets are in the granted list too. Anything else shows under **Not matched**, where **Link** picks the asset by hand.
+- **Versions.** The installed version comes from `fxmanifest.lua`, the portal version is the one the portal website would give you. After the app has installed a version, it remembers which one, so a script whose `fxmanifest.lua` carries another number than the portal does not show as outdated again. A version that can not be compared shows as **Unknown** and can still be updated by hand.
+- **Few portal requests.** A check reads the granted list once, and the versions only of matched assets that changed since the last check, one after another. The Cfx.re firewall blocks apps that ask too much, so nothing else is read.
+- **Updating.** **Update** on a row, or **Update all**, downloads the newest version and puts it in place of the old folder, under the same name and in the same `[category]` folder. Other resources in the same zip (a bundled library) replace folders of the same name in that server folder too; anything else in the zip is listed and left out. Nothing is added to `server.cfg`, and no resource is restarted: the server loads the new files on its next restart or `ensure`.
+- **Open copies are safe.** A folder without the `.fxap` file of Asset Escrow looks like an open source copy, for example your own script under development. It is never updated automatically and asks before a manual update, since the portal gives the encrypted build.
+- **The old folder.** Settings, Server updates decides what happens to it. By default it is moved to `<server folder>.portal-push\backups` beside the server folder, where FXServer does not look, and the newest 3 of each script are kept; turned off, it is deleted. Files that match the patterns you add there (`config.lua`, `data/`) are copied from the old folder over the new version. If a running server keeps the folder locked, the old one stays and the row shows an error.
+- **Automatic updates.** With **Update automatically** on, the app checks every 15 minutes to 6 hours while it is open and installs the new versions of escrowed scripts. A check waits while a push, escrow run or download is going.
+
 ## Your data
 
 | What | Where |
@@ -220,6 +237,8 @@ Files the zip rules always skip (`server.cfg`, `.env*`, `*.key`, `*.pem` and the
 | Settings, asset links, rules for all scripts, Tebex package links, folder pairs, the download folder | `%APPDATA%/fivem-portal-push/config.json` |
 | API key, Discord bot token and webhook URL, encrypted with Windows DPAPI | `%APPDATA%/fivem-portal-push/secrets.json` |
 | Push history | `%APPDATA%/fivem-portal-push/history.json` |
+| Granted assets and their versions from the last server check, what the app installed where | `%APPDATA%/fivem-portal-push/server-updates.json` |
+| Backups of replaced script folders, downloads in progress | `<server folder>.portal-push` beside each server folder |
 | Log file | `%APPDATA%/fivem-portal-push/logs/portal-push.log` |
 | Portal session | the app's own browser profile in the same folder |
 | Zip rules for one script | `<resource>/.portalignore` |
@@ -248,7 +267,7 @@ Changes in `src/main` or `src/preload` need a restart of `npm run dev`.
 
 ```
 src/
-  main/        Electron main process: portal API, login, zip, git, push pipeline, downloads, folder encryption
+  main/        Electron main process: portal API, login, zip, git, push pipeline, downloads, folder encryption, server updates
   preload/     the window.api bridge
   renderer/    React UI (Tailwind v4, Radix, motion)
   shared/      types and version helpers used by both sides

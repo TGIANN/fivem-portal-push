@@ -22,13 +22,14 @@ const defaults: AppConfig = {
   encryptJobs: [],
   downloadDir: null,
   downloadExtract: false,
+  servers: { dirs: [], auto: false, interval: 60, backup: true, keep: [], links: {} },
   secrets: { apiKey: false, botToken: false, webhookUrl: false }
 }
 
 let config: AppConfig = defaults
 
 const saved = readJsonFile<Partial<AppConfig>>(file)
-if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update } }
+if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers } }
 
 export function getConfig(): AppConfig {
   config.secrets = secretFlags()

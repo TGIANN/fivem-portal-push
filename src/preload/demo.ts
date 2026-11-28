@@ -1,5 +1,5 @@
 import { cleanBuildDirs, defaultBuildDirs } from '../shared/buildDirs'
-import type { AppConfig, AppUpdateState, BundleItem, BundleSpec, ChangedFile, ConflictChoice, DiscordRole, DownloadConflict, Downloadable, DownloadProgress, EncryptProgress, EncryptStepId, TebexPackage, IgnoreRule, PortalAssetDetail, PushProgress, PushRecord, PushStepId, ScriptChecks, ScriptInfo, ZipEntry, ZipTree } from '../shared/types'
+import type { AppConfig, AppUpdateState, BundleItem, BundleSpec, ChangedFile, ConflictChoice, DiscordRole, DownloadConflict, Downloadable, DownloadProgress, EncryptProgress, EncryptStepId, TebexPackage, IgnoreRule, PortalAssetDetail, PushProgress, PushRecord, PushStepId, ScriptChecks, ScriptInfo, ServerProgress, ServerScript, ServerState, ZipEntry, ZipTree } from '../shared/types'
 import type { Api } from './index'
 
 const root = 'D:\\FiveM\\resources\\[tgiann]'
@@ -50,6 +50,7 @@ const config: AppConfig = {
   ],
   downloadDir: 'D:\\FiveM\\downloads',
   downloadExtract: true,
+  servers: { dirs: ['D:\\FXServer\\server-data\\resources'], auto: true, interval: 60, backup: true, keep: ['config.lua'], links: {} },
   secrets: { apiKey: true, botToken: true, webhookUrl: false }
 }
 
@@ -76,6 +77,37 @@ const granted: Downloadable[] = (
   updated,
   unavailable: active ? null : 'No active version'
 }))
+
+const serverDir = 'D:\\FXServer\\server-data\\resources'
+const serverRow = (name: string, folder: string, version: string | null, portal: string | null, grant: [number, string, string] | null, extra: Partial<ServerScript> = {}): ServerScript => {
+  const status = !grant ? 'unmatched' : !portal || !version ? 'unknown' : version === portal ? 'latest' : 'outdated'
+  return { path: `${serverDir}\\${folder}\\${name}`, name, server: serverDir, folder, version, escrowed: true, grantId: grant?.[0] ?? null, assetName: grant?.[1] ?? null, author: grant?.[2] ?? null, linked: false, portalVersion: portal, status, note: null, ...extra }
+}
+const serverScripts: ServerScript[] = [
+  serverRow('bodycam', '[scripts]', '1.2.0', '1.3.1', [90000, 'bodycam', 'Northwind Studio']),
+  serverRow('fuel-system', '[scripts]', '2.0.4', '2.1.0', [90002, 'fuel-system', 'Lowrider Labs']),
+  serverRow('mdt', '[police]', '3.4.0', '3.5.2', [90005, 'mdt', 'Pacific Devs']),
+  serverRow('dealership', '[scripts]', '1.8.0', '1.8.0', [90001, 'dealership', 'Northwind Studio']),
+  serverRow('racing-ui', '[scripts]', '0.9.3', '0.9.3', [90006, 'racing-ui', 'Pacific Devs']),
+  serverRow('lockpick', '[minigames]', '1.0.1', '1.0.1', [90004, 'lockpick-minigame', 'Lowrider Labs'], { linked: true }),
+  serverRow('weather-sync', '[scripts]', null, '2.2.0', [90007, 'weather-sync', 'Blocky Maps'], { note: 'fxmanifest.lua has no version. Update by hand if needed.' }),
+  serverRow('tgiann-core', '[tgiann]', '1.6.0', '1.7.0', [90010, 'tgiann-core', 'TGIANN'], { escrowed: false, note: 'No .fxap file, so this looks like an open copy. It is only updated by hand.' }),
+  serverRow('oxmysql', '[standalone]', '2.11.2', null, null),
+  serverRow('ox_lib', '[standalone]', '3.30.0', null, null),
+  serverRow('es_extended', '[core]', '1.12.4', null, null)
+]
+const serverState: ServerState = {
+  scripts: serverScripts,
+  grants: granted.map((g) => ({ id: g.entityId, name: g.name, author: g.author })),
+  checking: false,
+  updating: false,
+  checkedAt: new Date(Date.now() - 4 * 60000).toISOString(),
+  nextCheck: new Date(Date.now() + 56 * 60000).toISOString(),
+  error: null
+}
+const serverStateListeners = new Set<(s: ServerState) => void>()
+const serverProgressListeners = new Set<(p: ServerProgress) => void>()
+const emitServers = () => serverStateListeners.forEach((cb) => cb({ ...serverState, scripts: [...serverScripts] }))
 
 const downloadListeners = new Set<(p: DownloadProgress) => void>()
 const emitDownload = (p: DownloadProgress) => downloadListeners.forEach((cb) => cb(p))
@@ -441,6 +473,49 @@ export const demoApi: Api = {
   onEncryptProgress: (cb) => {
     encryptListeners.add(cb)
     return () => encryptListeners.delete(cb)
+  },
+  getServers: async () => ({ ...serverState, scripts: [...serverScripts] }),
+  addServerDir: async () => config,
+  removeServerDir: async () => config,
+  checkServers: async () => {
+    serverState.checking = true
+    emitServers()
+    await wait(600)
+    serverState.checking = false
+    serverState.checkedAt = new Date().toISOString()
+    emitServers()
+  },
+  updateServerScripts: async (paths) => {
+    serverState.updating = true
+    emitServers()
+    for (const path of paths) {
+      const row = serverScripts.find((s) => s.path === path)
+      if (!row) continue
+      for (const progress of [0.2, 0.55, 0.9]) {
+        serverProgressListeners.forEach((cb) => cb({ path, status: 'running', message: `Downloading ${row.portalVersion}`, progress }))
+        await wait(150)
+      }
+      Object.assign(row, { version: row.portalVersion, status: 'latest', note: null })
+      serverProgressListeners.forEach((cb) => cb({ path, status: 'done', message: `Updated to ${row.portalVersion}, kept 1 of your files` }))
+    }
+    serverState.updating = false
+    emitServers()
+    return { done: paths.length, failed: 0 }
+  },
+  cancelServerUpdates: async () => undefined,
+  setServerSettings: async (patch) => {
+    config.servers = { ...config.servers, ...patch }
+    return { ...config }
+  },
+  linkServerScript: async () => undefined,
+  openServerBackups: async () => '',
+  onServerState: (cb) => {
+    serverStateListeners.add(cb)
+    return () => serverStateListeners.delete(cb)
+  },
+  onServerProgress: (cb) => {
+    serverProgressListeners.add(cb)
+    return () => serverProgressListeners.delete(cb)
   },
   onOpenScript: () => () => undefined
 }

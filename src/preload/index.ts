@@ -21,6 +21,9 @@ import type {
   ScriptChecks,
   ScriptInfo,
   SecretName,
+  ServerProgress,
+  ServerSettings,
+  ServerState,
   TebexPackage,
   UpdateImage,
   UpdatePost,
@@ -103,6 +106,17 @@ const api = {
   runEncryptJob: (id: string) => call<AppConfig>('encrypt:run', id),
   cancelEncryptJob: () => call<void>('encrypt:cancel'),
   onEncryptProgress: (cb: (p: EncryptProgress) => void) => on('encrypt:progress', cb),
+  getServers: () => call<ServerState>('servers:get'),
+  addServerDir: () => call<AppConfig>('servers:addDir'),
+  removeServerDir: (dir: string) => call<AppConfig>('servers:removeDir', dir),
+  checkServers: () => call<void>('servers:check'),
+  updateServerScripts: (paths: string[]) => call<{ done: number; failed: number }>('servers:update', paths),
+  cancelServerUpdates: () => call<void>('servers:cancel'),
+  setServerSettings: (patch: Partial<Pick<ServerSettings, 'auto' | 'interval' | 'backup' | 'keep'>>) => call<AppConfig>('servers:settings', patch),
+  linkServerScript: (path: string, grantId: number | null) => call<void>('servers:link', path, grantId),
+  openServerBackups: (server: string) => call<string>('servers:openBackups', server),
+  onServerState: (cb: (s: ServerState) => void) => on('servers:state', cb),
+  onServerProgress: (cb: (p: ServerProgress) => void) => on('servers:progress', cb),
   onOpenScript: (cb: (path: string) => void) => on('script:open', cb)
 }
 
