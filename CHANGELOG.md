@@ -2,6 +2,13 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.6.2](https://github.com/TGIANN/fivem-portal-push/compare/v1.6.1...v1.6.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* upload through the portal's new part-upload flow and clean up half-made versions after a failed push ([d653eeb](https://github.com/TGIANN/fivem-portal-push/commit/d653eeba35afd8e63e5099925c92e384f70d400b))
+
 ## [1.6.1](https://github.com/TGIANN/fivem-portal-push/compare/v1.6.0...v1.6.1) (2026-11-28)
 
 
