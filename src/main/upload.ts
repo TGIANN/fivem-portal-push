@@ -1,7 +1,5 @@
 import { open } from 'fs/promises'
-import { assetDetail, completeUpload, startUpload, uploadChunk } from './portal'
-
-const chunkSize = 2 * 1024 * 1024
+import { assetDetail, beginUpload, finalizeUpload, startUpload, uploadPart } from './portal'
 
 interface UploadHooks {
   /** The portal made the version; from here a cancel has to delete it. */
@@ -11,30 +9,32 @@ interface UploadHooks {
   stop: () => void
 }
 
-/** Uploads a zip as a new version in 2 MB chunks. */
+/** Uploads a zip as a new version, in the parts the portal hands out, one after another like the website. */
 export async function uploadZip(
   assetId: number,
   zip: { path: string; size: number; name: string },
   meta: { version: string; changelog: string; beta: boolean },
   hooks: UploadHooks
 ): Promise<{ assetId: number; versionId: number }> {
-  const upload = await startUpload(assetId, { name: zip.name, size: zip.size, chunkSize }, meta)
+  const upload = await startUpload(assetId, zip.name, meta)
   hooks.started(upload.versionId)
-  const total = Math.ceil(zip.size / chunkSize)
+  const parts = await beginUpload(upload.assetId, upload.versionId, zip.size)
+  const uploaded: { part_number: number; etag: string }[] = []
   const file = await open(zip.path, 'r')
   try {
-    for (let i = 0; i < total; i++) {
+    for (const part of parts) {
       hooks.stop()
-      const buf = Buffer.alloc(Math.min(chunkSize, zip.size - i * chunkSize))
-      await file.read(buf, 0, buf.length, i * chunkSize)
-      await uploadChunk(upload.assetId, upload.versionId, i, buf)
-      hooks.progress(i + 1, total)
+      // End is exclusive and clamped to the file, as Blob.slice reads it on the website.
+      const buf = Buffer.alloc(Math.min(part.byte_range_end, zip.size) - part.byte_range_start)
+      await file.read(buf, 0, buf.length, part.byte_range_start)
+      uploaded.push(await uploadPart(part, buf))
+      hooks.progress(uploaded.length, parts.length)
     }
   } finally {
     await file.close()
   }
   hooks.stop()
-  await completeUpload(upload.assetId, upload.versionId)
+  await finalizeUpload(upload.assetId, upload.versionId, uploaded)
   return upload
 }
 

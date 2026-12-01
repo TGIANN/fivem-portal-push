@@ -141,10 +141,7 @@ async function hasPortalCookies(): Promise<boolean> {
 async function rawRequest(method: string, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   let payload: BodyInit | undefined
-  if (body instanceof Multipart) {
-    headers['Content-Type'] = body.contentType
-    payload = body.data
-  } else if (body !== undefined) {
+  if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
@@ -161,7 +158,7 @@ function edgeBlocked(res: Response, text: string): boolean {
 }
 
 export const edgeBlockedMessage =
-  "Cfx.re's firewall is refusing this app's requests right now, usually after many requests in a short time. Wait a while and try again. If it keeps happening, log out and log in again."
+  "Cfx.re's firewall refused this request. If the same thing works on portal.cfx.re, the portal changed how it is called and this app needs an update; otherwise wait a while and try again."
 
 function describe(res: Response, text: string): string {
   if (edgeBlocked(res, text)) return 'blocked by the Cfx.re firewall'
@@ -317,17 +314,16 @@ interface ReUploadResponse {
   errors: unknown
 }
 
+// The upload flow of the portal website since 1 Dec 2026: re-upload makes the version, upload hands out presigned
+// part links, the parts go straight to storage, finalize joins them. The old upload-chunk endpoint is refused at the edge.
 export async function startUpload(
   id: number,
-  file: { name: string; size: number; chunkSize: number },
+  name: string,
   meta: { version: string; changelog: string; beta: boolean }
 ): Promise<{ assetId: number; versionId: number }> {
   const res = await request<ReUploadResponse>('POST', `assets/${id}/re-upload`, {
-    chunk_count: Math.ceil(file.size / file.chunkSize),
-    chunk_size: file.chunkSize,
-    name: file.name,
-    original_file_name: file.name,
-    total_size: file.size,
+    name,
+    original_file_name: name,
     release_candidate: meta.beta,
     version: meta.version,
     changelog: meta.changelog
@@ -336,35 +332,33 @@ export async function startUpload(
   return { assetId: res.asset_id, versionId: res.version_id }
 }
 
-class Multipart {
-  readonly boundary = `----PortalPush${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`
-  readonly data: Uint8Array<ArrayBuffer>
-
-  constructor(fields: Record<string, string>, file: { field: string; filename: string; data: Buffer }) {
-    const crlf = '\r\n'
-    const parts: Buffer[] = []
-    for (const [name, value] of Object.entries(fields)) {
-      parts.push(Buffer.from(`--${this.boundary}${crlf}Content-Disposition: form-data; name="${name}"${crlf}${crlf}${value}${crlf}`))
-    }
-    parts.push(
-      Buffer.from(
-        `--${this.boundary}${crlf}Content-Disposition: form-data; name="${file.field}"; filename="${file.filename}"${crlf}Content-Type: application/octet-stream${crlf}${crlf}`
-      )
-    )
-    parts.push(file.data, Buffer.from(`${crlf}--${this.boundary}--${crlf}`))
-    this.data = new Uint8Array(Buffer.concat(parts))
-  }
-
-  get contentType(): string {
-    return `multipart/form-data; boundary=${this.boundary}`
-  }
+export interface UploadPart {
+  part_number: number
+  /** Exclusive end, as the website reads it with File.slice(start, end). */
+  byte_range_start: number
+  byte_range_end: number
+  url: string
 }
 
-export function uploadChunk(id: number, versionId: number, index: number, chunk: Buffer): Promise<unknown> {
-  const body = new Multipart({ chunk_id: String(index) }, { field: 'chunk', filename: 'blob', data: chunk })
-  return request('POST', `assets/${id}/versions/${versionId}/upload-chunk`, body)
+export async function beginUpload(id: number, versionId: number, size: number): Promise<UploadPart[]> {
+  const res = await request<{ parts?: UploadPart[] }>('POST', `assets/${id}/versions/${versionId}/upload`, { size })
+  if (!res.parts?.length) throw new Error('The portal returned no upload links')
+  return res.parts
 }
 
-export function completeUpload(id: number, versionId: number): Promise<unknown> {
-  return request('POST', `assets/${id}/versions/${versionId}/complete-upload`, {})
+/** A bare PUT like the website's XHR: no cookies, no extra headers, or the presigned signature no longer matches. */
+export async function uploadPart(part: UploadPart, data: Buffer): Promise<{ part_number: number; etag: string }> {
+  const started = Date.now()
+  const res = await fetch(part.url, { method: 'PUT', body: new Uint8Array(data), credentials: 'omit' })
+  log('api', `PUT part ${part.part_number} to ${new URL(part.url).host} -> ${res.status} (${Date.now() - started} ms)`)
+  const etag = res.headers.get('etag')
+  if (!res.ok || !etag) {
+    const text = (await res.text()).replace(/\s+/g, ' ').slice(0, 300)
+    throw new Error(`Uploading part ${part.part_number} failed (HTTP ${res.status})${etag ? '' : ', no ETag'}: ${text || 'empty response'}`)
+  }
+  return { part_number: part.part_number, etag }
+}
+
+export function finalizeUpload(id: number, versionId: number, parts: { part_number: number; etag: string }[]): Promise<unknown> {
+  return request('POST', `assets/${id}/versions/${versionId}/upload/finalize`, { uploaded_parts: parts })
 }

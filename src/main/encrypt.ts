@@ -163,11 +163,10 @@ export async function runEncrypt(
     return { message: `${basename(source)} is encrypted into ${basename(target)} as ${uploadedVersion}.`, version: uploadedVersion }
   } catch (e) {
     let message = e instanceof Error ? e.message : String(e)
-    if (e instanceof Cancelled || /cancelled/i.test(message)) {
-      message = 'Cancelled.'
-      if (partialUpload !== null) {
-        await deleteVersion(assetId, partialUpload).catch(() => (message += ' The unfinished upload could not be removed, so delete it on the portal.'))
-      }
+    if (e instanceof Cancelled || /cancelled/i.test(message)) message = 'Cancelled.'
+    // Cancelled or failed, a half-made version would keep holding one of the asset's version slots.
+    if (partialUpload !== null) {
+      await deleteVersion(assetId, partialUpload).catch(() => (message += ' The unfinished upload could not be removed, so delete it on the portal.'))
     }
     step(current, 'error', message)
     throw new Error(message)

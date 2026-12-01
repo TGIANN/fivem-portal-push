@@ -34,6 +34,8 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
   // What a cancel has to clean up or report.
   let partialUpload: number | null = null
   let deletedVersion: string | null = null
+  // Uploaded but maybe still processing: the version may yet go live, so its manifest number stays.
+  let uploaded = false
   let live = false
   let wasCancelled = false
   let outcomeMessage: string | null = null
@@ -94,6 +96,7 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
       }
     )
     partialUpload = null
+    uploaded = true
     step('upload', 'done', beta ? 'Uploaded as release candidate' : 'Uploaded', 1)
 
     step('process', 'running', 'Waiting for portal')
@@ -140,21 +143,24 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
 
     if (updateError) throw new UpdatePostError(`The version is live on the portal, but the update post failed. ${updateError}`)
   } catch (e) {
-    if (e instanceof PushCancelled) {
-      wasCancelled = true
-      const notes = ['Push cancelled.']
-      if (partialUpload !== null) {
-        await deleteVersion(req.assetId, partialUpload).catch(() => notes.push('The unfinished upload could not be removed, so delete it on the portal.'))
-      }
-      if (before !== null && before !== req.version) await writeManifestVersion(req.scriptPath, before)
-      if (deletedVersion) notes.push(`${deletedVersion} was already deleted from the portal.`)
-      outcomeMessage = notes.join(' ')
+    wasCancelled = e instanceof PushCancelled
+    // Cancelled or failed, the same clean-up: a half-made version left on the portal holds a slot, so the next
+    // try would delete one more good version, and a manifest left bumped makes every retry a new version number.
+    const notes = [wasCancelled ? 'Push cancelled.' : e instanceof Error ? e.message : String(e)]
+    if (partialUpload !== null) {
+      await deleteVersion(req.assetId, partialUpload).catch(() => notes.push('The unfinished upload could not be removed, so delete it on the portal.'))
+    }
+    if (!uploaded && before !== null && before !== req.version) await writeManifestVersion(req.scriptPath, before)
+    if (deletedVersion && !live) notes.push(`${deletedVersion} was already deleted from the portal.`)
+    outcomeMessage = notes.join(' ')
+    if (wasCancelled) {
       step(current, 'error', outcomeMessage)
       throw new PushCancelled(outcomeMessage)
     }
-    outcomeMessage = e instanceof Error ? e.message : String(e)
     // The update step already shows its own error.
     if (!(e instanceof UpdatePostError)) step(current, 'error', outcomeMessage)
+    // Keep the error's class (an AuthError asks the window to log in again), with the clean-up notes added.
+    if (e instanceof Error) e.message = outcomeMessage
     throw e
   } finally {
     if (zipPath) await rm(zipPath, { force: true })
