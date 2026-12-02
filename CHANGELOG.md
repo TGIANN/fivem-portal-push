@@ -2,6 +2,19 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.7.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.6.2...v1.7.0) (2026-12-02)
+
+
+### New Features
+
+* push an open source copy of every version to a second asset, and create that asset from the app ([9604595](https://github.com/TGIANN/fivem-portal-push/commit/960459523dcad1ece0d87c92fc8a95e9d249b26e))
+
+
+### Bug Fixes
+
+* open the browser login tab in the window of the tab that started it ([7786ffa](https://github.com/TGIANN/fivem-portal-push/commit/7786ffa93a937dabf4b609aad4bc6f52e66513da))
+* run the secret check before pushing only the open source copy ([04dba9a](https://github.com/TGIANN/fivem-portal-push/commit/04dba9a3e37630082281dbf2d16c07f83cd53ab7))
+
 ## [1.6.2](https://github.com/TGIANN/fivem-portal-push/compare/v1.6.1...v1.6.2) (2026-12-01)
 
 
