@@ -94,6 +94,15 @@ function captureSso(url, openerTabId) {
 
     chrome.tabs.onUpdated.addListener(onUpdated)
     chrome.tabs.onRemoved.addListener(onRemoved)
-    chrome.tabs.create({ url, active: true, openerTabId }).then((tab) => (tabId = tab.id), finish)
+    openLoginTab(url, openerTabId).then((tab) => (tabId = tab.id), finish)
   })
+}
+
+// After the confirm popup closes, the "current" window can be another one, and Chrome refuses an opener tab from a
+// different window. Open the login tab next to the tab that started the login, or on its own when that tab is gone.
+async function openLoginTab(url, openerTabId) {
+  const opener = openerTabId === undefined ? null : await chrome.tabs.get(openerTabId).catch(() => null)
+  if (!opener) return chrome.tabs.create({ url, active: true })
+  await chrome.windows.update(opener.windowId, { focused: true }).catch(() => {})
+  return chrome.tabs.create({ url, active: true, openerTabId, windowId: opener.windowId })
 }
