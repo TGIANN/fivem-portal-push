@@ -252,6 +252,9 @@ async function pushOpenCopy(
  * script whose escrow version is already live. The changelog is the escrow version's, when it has the same number.
  */
 export async function pushOpenOnly(req: OpenPushRequest, emit: (p: PushProgress) => void): Promise<string> {
+  // The same gate as a full push: the copy goes out with every file readable.
+  const blocked = (await runChecks(req.scriptPath)).secrets.filter((s) => s.sure && !s.allowed)
+  if (blocked.length) throw new Error(`${blocked[0].kind} in ${blocked[0].file}, line ${blocked[0].line}. Remove it or allow it under Before upload.`)
   const version = await readManifestVersion(req.scriptPath)
   if (!version) throw new Error('fxmanifest.lua has no version to push.')
   const escrow = req.assetId === null ? null : (await assetDetail(req.assetId)).versions.find((v) => v.version === version)
