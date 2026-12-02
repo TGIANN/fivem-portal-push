@@ -11,6 +11,7 @@ const pushSteps: { id: PushStepId; label: string }[] = [
   { id: 'versions', label: 'Free a version slot' },
   { id: 'upload', label: 'Upload to portal' },
   { id: 'process', label: 'Wait for portal processing' },
+  { id: 'open', label: 'Push the open source copy' },
   { id: 'update', label: 'Post the update' },
   { id: 'git', label: 'Commit and push to GitHub' }
 ]
@@ -19,8 +20,17 @@ const icons: Partial<Record<PushStepStatus, typeof faCheck>> = { done: faCheck, 
 
 type StepState = Pick<PushProgress, 'status' | 'message' | 'progress'>
 
-export default function PushSteps<T extends string = PushStepId>({ state, steps = pushSteps as { id: T; label: string }[] }: { state: Partial<Record<T, StepState>>; steps?: { id: T; label: string }[] }) {
-  return steps.map(({ id, label }) => {
+export default function PushSteps<T extends string = PushStepId>({
+  state,
+  steps = pushSteps as { id: T; label: string }[],
+  only
+}: {
+  state: Partial<Record<T, StepState>>
+  steps?: { id: T; label: string }[]
+  /** Show only these steps. */
+  only?: T[]
+}) {
+  return steps.filter(({ id }) => !only || only.includes(id)).map(({ id, label }) => {
     const s = state[id]
     const status = s?.status ?? 'pending'
     const icon = icons[status]

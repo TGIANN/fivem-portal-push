@@ -332,6 +332,19 @@ export async function startUpload(
   return { assetId: res.asset_id, versionId: res.version_id }
 }
 
+/** A new asset, made the way the website's Create asset does it: with its first version, which then uploads like any other. */
+export async function createAsset(name: string, fileName: string, meta: { version: string; beta: boolean }): Promise<{ assetId: number; versionId: number }> {
+  const res = await request<ReUploadResponse>('POST', 'me/assets', {
+    name,
+    original_file_name: fileName,
+    release_candidate: meta.beta,
+    version: meta.version
+  })
+  if (res.errors) throw new Error(`Portal rejected the new asset: ${JSON.stringify(res.errors)}`)
+  if (!res.asset_id || !res.version_id) throw new Error('The portal did not create the asset')
+  return { assetId: res.asset_id, versionId: res.version_id }
+}
+
 export interface UploadPart {
   part_number: number
   /** Exclusive end, as the website reads it with File.slice(start, end). */

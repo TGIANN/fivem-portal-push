@@ -249,6 +249,8 @@ export type UpdateTarget = 'api' | 'discord' | 'tebex'
 export interface AppConfig {
   roots: string[]
   mappings: Record<string, AssetMapping>
+  /** The second asset of a script that gets an open source copy of every push. */
+  openMappings: Record<string, AssetMapping>
   lastPush: Record<string, LastPush>
   git: Record<string, boolean>
   gitDefault: boolean
@@ -323,9 +325,19 @@ export interface PushRequest {
   update: UpdatePost | null
   /** Delete the portal version with this number first, then upload under the same number. */
   replace: boolean
+  /** Also upload an open source copy to this asset, or to a new asset with this name. */
+  open: AssetMapping | { create: string } | null
 }
 
-export type PushStepId = 'manifest' | 'zip' | 'versions' | 'upload' | 'process' | 'update' | 'git'
+/** Only the open source copy, of the version in fxmanifest.lua. */
+export interface OpenPushRequest {
+  scriptPath: string
+  /** The escrow asset, to take the changelog of the same version from. */
+  assetId: number | null
+  open: AssetMapping | { create: string }
+}
+
+export type PushStepId = 'manifest' | 'zip' | 'versions' | 'upload' | 'process' | 'open' | 'update' | 'git'
 export type PushStepStatus = 'pending' | 'running' | 'done' | 'skipped' | 'error'
 
 export interface PushProgress {

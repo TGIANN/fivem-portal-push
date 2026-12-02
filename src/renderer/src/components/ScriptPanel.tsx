@@ -7,6 +7,7 @@ import { errorMessage } from '@/lib'
 import AssetPicker from './AssetPicker'
 import BundleSection from './BundleSection'
 import ChecksSection from './ChecksSection'
+import OpenSourceSection from './OpenSourceSection'
 import PushHistory from './PushHistory'
 import PortalVersions from './PortalVersions'
 import PushSteps from './PushSteps'
@@ -42,12 +43,18 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
   const [gitChoice, setUseGit] = useState<boolean | null>(null)
   const useGit = gitChoice ?? config.git[script.name] ?? config.gitDefault ?? false
   const [steps, setSteps] = useState<Partial<Record<PushStepId, PushProgress>> | null>(null)
+  // Push only the copy shows its own step instead of the whole push.
+  const [copyOnly, setCopyOnly] = useState(false)
   const [pushing, setPushing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [scrolled, setScrolled] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<UpdateDraft>(() => newUpdateDraft(config, script.name))
+  const openAsset = config.openMappings[script.name] ?? null
+  const [openName, setOpenName] = useState<string | null>(null)
+  // A new asset is linked as soon as the portal makes it, even when the push fails after that, so it is never made twice.
+  const openCreate = openAsset ? null : openName
   const [retrying, setRetrying] = useState(false)
   const live = useRef(false)
   const patchDraft = useCallback((patch: Partial<UpdateDraft>) => setDraft((d) => ({ ...d, ...patch })), [])
@@ -114,7 +121,8 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
   }
 
   const bundleBroken = zip.tree?.extras.some((e) => e.error) ?? false
-  const canPush = auth === 'loggedIn' && link.asset !== null && !issue?.error && !bundleBroken && !pushing
+  const openBroken = openAsset !== null && openAsset.assetId === link.asset?.assetId
+  const canPush = auth === 'loggedIn' && link.asset !== null && !issue?.error && !bundleBroken && !openBroken && !pushing
   // Once the upload is finished the version is live, and there is nothing left to cancel.
   const canCancel = pushing && steps?.upload?.status !== 'done'
 
@@ -123,6 +131,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
     setPushing(true)
     setResult(null)
     setSteps({})
+    setCopyOnly(false)
     live.current = false
     pushed.current = { version: value, changedFiles: notes }
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -135,8 +144,10 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
         changelog: notes,
         git: useGit && Boolean(script.gitRoot),
         update: updatePost(),
-        replace: replacing
+        replace: replacing,
+        open: openCreate ? { create: openCreate } : openAsset
       })
+      setOpenName(null)
       setResult({ ok: true, text: `${script.name} ${value} is live on the portal.` })
       setDraft((d) => ({ ...d, notes: '', images: [] }))
       await afterLive()
@@ -148,6 +159,28 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
     } finally {
       setPushing(false)
       setCancelling(false)
+    }
+  }
+
+  const pushCopy = async () => {
+    const open = openCreate ? { create: openCreate } : openAsset
+    if (!open || pushing) return
+    setPushing(true)
+    setResult(null)
+    setSteps({})
+    setCopyOnly(true)
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    try {
+      const pushedVersion = await window.api.pushOpen({ scriptPath: script.path, assetId: link.asset?.assetId ?? null, open })
+      setResult({ ok: true, text: `The open source copy of ${script.name} ${pushedVersion} is live on the portal.` })
+      setOpenName(null)
+    } catch (e) {
+      setResult({ ok: false, text: errorMessage(e) })
+      onAuthError(e)
+    } finally {
+      // A new asset is linked once the portal makes it, even when a later step fails.
+      onConfig(await window.api.getConfig())
+      setPushing(false)
     }
   }
 
@@ -229,7 +262,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
               }
               footer={result && <span className={result.ok ? 'text-accent' : 'text-red'}>{result.text}</span>}
             >
-              <PushSteps state={steps} />
+              <PushSteps state={steps} only={copyOnly ? ['open'] : undefined} />
             </Group>
           )}
 
@@ -277,6 +310,20 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
               />
             )}
           </Group>
+
+          <OpenSourceSection
+            asset={openAsset}
+            creating={openCreate}
+            suggestedName={`${link.asset?.assetName ?? script.name} Open Source`}
+            escrowAssetId={link.asset?.assetId ?? null}
+            localVersion={script.version}
+            disabled={auth !== 'loggedIn' || pushing}
+            busy={pushing && copyOnly}
+            onPushCopy={pushCopy}
+            onPick={async (asset) => onConfig(await window.api.setOpenAsset(script.path, asset))}
+            onCreate={setOpenName}
+            onError={onAuthError}
+          />
 
           <Group
             header="Version"

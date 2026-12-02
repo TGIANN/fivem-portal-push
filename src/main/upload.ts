@@ -1,23 +1,23 @@
 import { open } from 'fs/promises'
-import { assetDetail, beginUpload, finalizeUpload, startUpload, uploadPart } from './portal'
+import { assetDetail, beginUpload, createAsset, finalizeUpload, startUpload, uploadPart } from './portal'
 
 interface UploadHooks {
-  /** The portal made the version; from here a cancel has to delete it. */
-  started: (versionId: number) => void
+  /** The portal made the version (and the asset, for a new one); from here a cancel has to delete it. */
+  started: (versionId: number, assetId: number) => void
   progress: (done: number, total: number) => void
   /** Throws to cancel. */
   stop: () => void
 }
 
-/** Uploads a zip as a new version, in the parts the portal hands out, one after another like the website. */
+/** Uploads a zip as a new version, in the parts the portal hands out, one after another like the website. `{ create }` makes a new asset with this name for it. */
 export async function uploadZip(
-  assetId: number,
+  target: number | { create: string },
   zip: { path: string; size: number; name: string },
   meta: { version: string; changelog: string; beta: boolean },
   hooks: UploadHooks
 ): Promise<{ assetId: number; versionId: number }> {
-  const upload = await startUpload(assetId, zip.name, meta)
-  hooks.started(upload.versionId)
+  const upload = typeof target === 'number' ? await startUpload(target, zip.name, meta) : await createAsset(target.create, zip.name, meta)
+  hooks.started(upload.versionId, upload.assetId)
   const parts = await beginUpload(upload.assetId, upload.versionId, zip.size)
   const uploaded: { part_number: number; etag: string }[] = []
   const file = await open(zip.path, 'r')

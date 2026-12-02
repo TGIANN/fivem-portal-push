@@ -29,6 +29,7 @@ const config: AppConfig = {
   mappings: Object.fromEntries(
     scripts.filter(([name]) => name !== 'tgiann-arcade').map(([name]) => [name, { assetId: assetFor(name).id, assetName: assetFor(name).name }])
   ),
+  openMappings: { 'tgiann-phone': { assetId: 52731, assetName: 'tgiann-phone Open Source' } },
   lastPush: { 'tgiann-phone': { version: '1.4.0', commit: null, at: days(6) }, 'tgiann-hud': { version: '2.3.0', commit: null, at: days(2) } },
   git: { 'tgiann-phone': true },
   gitDefault: false,
@@ -227,6 +228,7 @@ async function push(): Promise<void> {
     ['versions', 'Deleted oldest version 1.3.0'],
     ['upload', 'Uploaded'],
     ['process', 'Active on portal'],
+    ['open', 'Live on tgiann-phone Open Source'],
     ['update', 'Posted to tgiann.com and Discord'],
     ['git', 'Pushed']
   ]
@@ -321,6 +323,12 @@ export const demoApi: Api = {
     config.buildDirs = cleanBuildDirs(dirs)
     return { ...config }
   },
+  setOpenAsset: async (path, asset) => {
+    const name = path.split('\\').pop()!
+    if (asset) config.openMappings[name] = asset
+    else delete config.openMappings[name]
+    return { ...config }
+  },
   rememberUpdate: async (path, patch) => {
     const name = path.split('\\').pop()!
     if (patch.package) config.packages[name] = patch.package
@@ -342,6 +350,9 @@ export const demoApi: Api = {
     return () => appUpdateListeners.delete(cb)
   },
   push,
+  pushOpen: async () => {
+    throw new Error('The demo does not push open source copies.')
+  },
   cancelPush: async () => {
     cancelDemo = true
   },

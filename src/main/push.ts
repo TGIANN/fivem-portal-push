@@ -1,18 +1,19 @@
 import { rm } from 'fs/promises'
 import { basename } from 'path'
-import type { PushProgress, PushRequest, PushStepId } from '../shared/types'
+import type { AssetMapping, OpenPushRequest, PushProgress, PushRequest, PushStepId } from '../shared/types'
 import { isBetaVersion } from '../shared/version'
 import { runChecks } from './checks'
 import { commitAndPush, gitRoot, headCommit } from './git'
 import { addHistory } from './history'
-import { readManifestVersion, writeManifestVersion } from './manifest'
+import { openSourceManifest, readManifestVersion, writeManifestVersion } from './manifest'
 import { assetDetail, deleteVersion } from './portal'
 import { updateConfig } from './store'
 import { postUpdate } from './updates'
 import { uploadZip, waitUntilActive } from './upload'
 import { zipResource } from './zip'
 
-class UpdatePostError extends Error {}
+/** A step after the version went live failed; the step shows its own error. */
+class AfterLiveError extends Error {}
 class PushCancelled extends Error {}
 const processTimeout = 5 * 60 * 1000
 
@@ -116,7 +117,18 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
       else cfg.git[name] = req.git
     })
 
-    // A failed update post must not stop the git step: the portal version is already live.
+    // A failed open source copy or update post must not stop the steps after it: the portal version is already live.
+    let openError: string | null = null
+    if (req.open) {
+      try {
+        await pushOpenCopy(req.scriptPath, req.open, req.version, req.changelog, beta, step)
+      } catch (e) {
+        openError = e instanceof Error ? e.message : String(e)
+      }
+    } else {
+      step('open', 'skipped')
+    }
+
     let updateError: string | null = null
     if (req.update && (req.update.api || req.update.discord)) {
       step('update', 'running')
@@ -141,7 +153,8 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
       step('git', 'skipped')
     }
 
-    if (updateError) throw new UpdatePostError(`The version is live on the portal, but the update post failed. ${updateError}`)
+    const after = [openError && `the open source copy failed: ${openError}`, updateError && `the update post failed: ${updateError}`].filter(Boolean)
+    if (after.length) throw new AfterLiveError(`The version is live on the portal, but ${after.join(' And ')}`)
   } catch (e) {
     wasCancelled = e instanceof PushCancelled
     // Cancelled or failed, the same clean-up: a half-made version left on the portal holds a slot, so the next
@@ -157,8 +170,8 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
       step(current, 'error', outcomeMessage)
       throw new PushCancelled(outcomeMessage)
     }
-    // The update step already shows its own error.
-    if (!(e instanceof UpdatePostError)) step(current, 'error', outcomeMessage)
+    // Those steps already show their own error.
+    if (!(e instanceof AfterLiveError)) step(current, 'error', outcomeMessage)
     // Keep the error's class (an AuthError asks the window to log in again), with the clean-up notes added.
     if (e instanceof Error) e.message = outcomeMessage
     throw e
@@ -175,4 +188,73 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
       message: outcomeMessage
     })
   }
+}
+
+/**
+ * Uploads the same files to the open source asset, with an fxmanifest.lua in the zip that leaves every Lua file
+ * unencrypted.
+ */
+async function pushOpenCopy(
+  scriptPath: string,
+  open: AssetMapping | { create: string },
+  version: string,
+  changelog: string,
+  beta: boolean,
+  step: (id: PushStepId, status: PushProgress['status'], message?: string, progress?: number) => void
+): Promise<void> {
+  const name = basename(scriptPath)
+  let assetId: number | null = 'create' in open ? null : open.assetId
+  const assetName = 'create' in open ? open.create : open.assetName
+  let partialUpload: number | null = null
+  let zipPath: string | null = null
+  try {
+    step('open', 'running', 'Zipping')
+    const zip = await zipResource(scriptPath, openSourceManifest)
+    zipPath = zip.path
+
+    if (assetId !== null) {
+      const versions = (await assetDetail(assetId)).versions ?? []
+      // A copy of this number can only be left from an earlier try, and the escrow version is the one that counts now.
+      const old = versions.find((v) => v.version === version) ?? (versions.length >= 5 ? [...versions].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0] : null)
+      if (old) await deleteVersion(assetId, old.id)
+    }
+
+    step('open', 'running', assetId === null ? `Creating ${assetName}` : 'Uploading', 0)
+    const upload = await uploadZip(
+      assetId ?? { create: assetName },
+      { path: zip.path, size: zip.size, name: `${name}.zip` },
+      { version, changelog: changelog.trim() || `Version ${version}`, beta },
+      {
+        started: (versionId, id) => {
+          partialUpload = versionId
+          if (assetId === null) updateConfig((cfg) => (cfg.openMappings[name] = { assetId: id, assetName }))
+          assetId = id
+        },
+        progress: (done, total) => step('open', 'running', `Chunk ${done}/${total}`, done / total),
+        stop: () => undefined
+      }
+    )
+    partialUpload = null
+    step('open', 'running', 'Waiting for portal')
+    await waitUntilActive(upload.assetId, upload.versionId, processTimeout, (state) => step('open', 'running', `State: ${state}`))
+    step('open', 'done', `Live on ${assetName}`)
+  } catch (e) {
+    if (partialUpload !== null && assetId !== null) await deleteVersion(assetId, partialUpload).catch(() => undefined)
+    step('open', 'error', e instanceof Error ? e.message : String(e))
+    throw e
+  } finally {
+    if (zipPath) await rm(zipPath, { force: true })
+  }
+}
+
+/**
+ * Only the open source copy, of the version fxmanifest.lua has now: to retry a failed copy or to start one for a
+ * script whose escrow version is already live. The changelog is the escrow version's, when it has the same number.
+ */
+export async function pushOpenOnly(req: OpenPushRequest, emit: (p: PushProgress) => void): Promise<string> {
+  const version = await readManifestVersion(req.scriptPath)
+  if (!version) throw new Error('fxmanifest.lua has no version to push.')
+  const escrow = req.assetId === null ? null : (await assetDetail(req.assetId)).versions.find((v) => v.version === version)
+  await pushOpenCopy(req.scriptPath, req.open, version, escrow?.changelog ?? '', isBetaVersion(version), (step, status, message, progress) => emit({ step, status, message, progress }))
+  return version
 }

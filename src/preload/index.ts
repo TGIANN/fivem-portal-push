@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { demoApi } from './demo'
 import type {
   AppConfig,
+  AssetMapping,
+  OpenPushRequest,
   AppUpdateState,
   BundleSpec,
   ChangedFile,
@@ -73,6 +75,7 @@ const api = {
   postUpdate: (scriptPath: string, version: string, post: UpdatePost) => call<string>('update:post', scriptPath, version, post),
   setGitDefault: (value: boolean) => call<AppConfig>('settings:gitDefault', value),
   setBuildDirs: (dirs: string[]) => call<AppConfig>('settings:buildDirs', dirs),
+  setOpenAsset: (scriptPath: string, asset: AssetMapping | null) => call<AppConfig>('script:openAsset', scriptPath, asset),
   rememberUpdate: (scriptPath: string, patch: { package?: TebexPackage; roleId?: string | null }) => call<AppConfig>('script:remember', scriptPath, patch),
   getAppUpdate: () => call<AppUpdateState>('appUpdate:get'),
   checkAppUpdate: () => call<void>('appUpdate:check'),
@@ -80,6 +83,7 @@ const api = {
   installAppUpdate: () => call<void>('appUpdate:install'),
   onAppUpdate: (cb: (s: AppUpdateState) => void) => on('appUpdate:state', cb),
   push: (req: PushRequest) => call<void>('push:start', req),
+  pushOpen: (req: OpenPushRequest) => call<string>('push:open', req),
   cancelPush: () => call<void>('push:cancel'),
   runChecks: (scriptPath: string) => call<ScriptChecks>('checks:run', scriptPath),
   allowSecret: (scriptPath: string, id: string, allowed: boolean) => call<AppConfig>('checks:allow', scriptPath, id, allowed),

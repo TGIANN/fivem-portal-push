@@ -10,6 +10,7 @@ const file = join(app.getPath('userData'), 'config.json')
 const defaults: AppConfig = {
   roots: [],
   mappings: {},
+  openMappings: {},
   lastPush: {},
   git: {},
   gitDefault: false,

@@ -1,11 +1,13 @@
 import { createWriteStream, statSync } from 'fs'
+import { readFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { ZipFile } from 'yazl'
 import { bundleError, resolveBundle } from './bundle'
 import { includedFiles } from './ignore'
 
-export async function zipResource(dir: string): Promise<{ path: string; files: number; size: number; extras: number }> {
+/** `manifest` rewrites the script's own fxmanifest.lua inside the zip; the file on disk stays as it is. */
+export async function zipResource(dir: string, manifest?: (content: string) => string): Promise<{ path: string; files: number; size: number; extras: number }> {
   const name = basename(dir)
   const extras = await resolveBundle(dir)
   const invalid = bundleError(extras)
@@ -14,15 +16,22 @@ export async function zipResource(dir: string): Promise<{ path: string; files: n
   const zip = new ZipFile()
   let files = 0
 
-  async function addFolder(root: string, prefix: string): Promise<void> {
+  let manifestDone = false
+  async function addFolder(root: string, prefix: string, own = false): Promise<void> {
     for (const file of await includedFiles(root)) {
-      zip.addFile(file.abs, `${prefix}/${file.rel}`)
+      if (own && manifest && file.rel === 'fxmanifest.lua') {
+        zip.addBuffer(Buffer.from(manifest(await readFile(file.abs, 'utf8'))), `${prefix}/${file.rel}`)
+        manifestDone = true
+      } else {
+        zip.addFile(file.abs, `${prefix}/${file.rel}`)
+      }
       files++
     }
   }
 
-  await addFolder(dir, name)
+  await addFolder(dir, name, true)
   if (files === 0) throw new Error('No files to zip')
+  if (manifest && !manifestDone) throw new Error('fxmanifest.lua is not in the zip, so the open source copy can not be made')
 
   for (const item of extras) {
     if (item.dir) {

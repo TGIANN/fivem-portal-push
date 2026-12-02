@@ -8,6 +8,7 @@ import { errorMessage } from '@/lib'
 import { Tag } from './ui/group'
 
 interface Props {
+  label?: string
   value: AssetMapping | null
   autoMatched: boolean
   disabled: boolean
@@ -15,7 +16,7 @@ interface Props {
   onError: (e: unknown) => void
 }
 
-export default function AssetPicker({ value, autoMatched, disabled, onChange, onError }: Props) {
+export default function AssetPicker({ label = 'Asset', value, autoMatched, disabled, onChange, onError }: Props) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [assets, setAssets] = useState<PortalAsset[] | null>(null)
@@ -53,7 +54,7 @@ export default function AssetPicker({ value, autoMatched, disabled, onChange, on
         disabled={disabled}
         className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-fill/50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
-        <span className="text-body">Asset</span>
+        <span className="text-body">{label}</span>
         <span className="ml-auto flex min-w-0 items-center gap-2">
           {autoMatched && <Tag tone="accent">Matched by name</Tag>}
           <span className={value ? 'truncate text-label-2' : 'text-label-3'}>{value ? value.assetName : disabled ? 'Log in to pick' : 'Choose'}</span>

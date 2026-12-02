@@ -44,6 +44,7 @@ The bar on the left has four pages: **Push** uploads one script at a time, **Esc
 - **Checks before the upload.** Every text file going into the zip is scanned for Discord webhooks and bot tokens, Steam, Cfx, GitHub, AWS, Google, AI and Stripe keys, private keys and database passwords. A sure match blocks the push until you remove the value, exclude the file or allow that one finding. Values are masked on screen and never logged. `fxmanifest.lua` is compared with the zip too, so a missing file, a wrong upper or lower case or a file your zip rules drop shows as a warning.
 - **More than one folder in a zip.** Add other resources (a shared library, a bridge) or loose files like install notes to the same upload. They sit next to the script folder at the zip root.
 - **Remembers the portal asset.** Pick the matching portal asset once (exact name matches are linked automatically) and it is selected for you next time.
+- **Open source copy.** Sell the same script open source too: link a second portal asset (or create one from the app, which asks for its name first) and every push uploads an unencrypted copy of the same version to it after the escrow one is live. See [Open source copy](#open-source-copy).
 - **Update post.** After the upload is live, post the update notes, changed files, package name, a role tag and images to your own site and/or Discord (webhook or bot). The package and role are saved for each script.
 - **Download any version.** Every active version of the linked asset has a download button, and **Download latest** saves the newest one. You get the encrypted zip the portal serves.
 - **Download many assets at once.** The **Download** page lists the assets granted to you and the ones you created. Tick as many as you like, or **Select updated** for the ones that changed since your last download, and they download one after another into one folder. Turn on **Unzip into folders** to get folders instead of zips. See [Download assets](#download-assets).
@@ -97,8 +98,9 @@ The bar on the left has four pages: **Push** uploads one script at a time, **Esc
 2. **Choose the version.** Patch, minor, major and beta buttons are calculated from the higher of the local and the portal version, or type your own.
 3. **Check the changelog**, the zip contents, the update post and the GitHub switch, then press **Push**.
 4. The app writes the version into `fxmanifest.lua`, zips the folder (the zip root is the resource name, as the portal expects, plus any extra content), frees a version slot if needed, uploads the zip in 2 MB chunks and waits until the portal marks the version as active.
-5. If an update post target is on, it sends the update notes to your API and/or Discord.
-6. If the GitHub switch is on, it commits only that folder and pushes.
+5. If an open source asset is linked, it uploads the [open source copy](#open-source-copy).
+6. If an update post target is on, it sends the update notes to your API and/or Discord.
+7. If the GitHub switch is on, it commits only that folder and pushes.
 
 The gear button at the bottom of the left bar opens **Settings**: app updates, the build folders for the changelog, which switches start on for every script, what happens to old folders on server updates, and the connections for the update API, Discord and Tebex.
 
@@ -165,6 +167,25 @@ Always skipped: `.git`, `.github`, `.vscode`, `.idea`, `.claude`, `CLAUDE.md`, `
 ```
 
 The zip then holds `my-script/`, `my-lib/` and `README.md`. Sources must sit inside the script's git repo or one of your script folders (never your home folder itself) and can not be secret files like `server.cfg`, `.env` or `.git`, so a `.portalbundle` that came with someone else's resource can not pull in files from elsewhere on your PC. The version is written only to the script's own `fxmanifest.lua`, and the GitHub step commits only the script folder.
+
+## Open source copy
+
+The **Open source copy** section on a script links a second portal asset that gets an open source copy of every version you push. Pick one of your assets there, or press **New asset**: the app asks for the name (it suggests `<escrow asset> Open Source`) and creates the asset on the portal with the next push. Nothing is created before you push. A new asset is linked as soon as the portal makes it, so a failed push never makes a second one.
+
+After the escrow version is live, the push:
+
+1. Zips the same files as the escrow upload, with the same zip rules and extra content. Only the script's own `fxmanifest.lua` is different inside the zip: its `escrow_ignore` entries are replaced by one that covers every Lua file. The `fxmanifest.lua` on disk is not touched.
+   ```lua
+   -- Open source copy: no Lua file is encrypted
+   escrow_ignore {
+       '*.lua',
+       '**/*.lua',
+   }
+   ```
+   Asset Escrow encrypts Lua and models (`.yft`, `.ydd`, `.ydr`); the models stay encrypted in the copy. Extra content folders keep their own manifests.
+2. Uploads it to the open source asset under the same version number and changelog, freeing a slot the same way, and waits for the portal.
+
+A failed open source copy does not undo the escrow version; the update post and the GitHub step still run, and the progress list shows the error. **Push only the copy** uploads just the open source copy of the version in `fxmanifest.lua`, with the changelog of the escrow version of that number: use it to retry a failed copy, or to start the copy for a script whose escrow version is already live. Turn the copy off with **Turn off** in that section.
 
 ## Update post
 

@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto'
 import { existsSync, statSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import { cleanBuildDirs } from '../shared/buildDirs'
-import type { BundleSpec, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
+import type { AssetMapping, BundleSpec, OpenPushRequest, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
 import { checkAppUpdate, downloadAppUpdate, getAppUpdate, installAppUpdate, startAppUpdates } from './appUpdate'
 import { pickPack, safeName } from './archive'
 import { browserLogin, cancelBrowserLogin, extensionDir } from './browserLogin'
@@ -16,7 +16,7 @@ import { changedFiles, gitRoot } from './git'
 import { scriptHistory } from './history'
 import { compileRules, ignoreRules, isExcluded, writeLocalPatterns, zipTree } from './ignore'
 import { assetDetail, AuthError, checkAuth, fetchToFile, listAssets, login, logout, packDownloadUrl } from './portal'
-import { push } from './push'
+import { push, pushOpenOnly } from './push'
 import { takeScreenshots } from './screenshots'
 import { scanScripts } from './scripts'
 import { setSecret } from './secrets'
@@ -146,6 +146,13 @@ handle('script:remember', (scriptPath: string, patch: { package?: TebexPackage; 
     if (patch.roleId !== undefined) cfg.roles[name] = patch.roleId && /^(\d{5,25}|here|everyone)$/.test(patch.roleId) ? patch.roleId : null
   })
 })
+handle('script:openAsset', (scriptPath: string, asset: AssetMapping | null) => {
+  const name = basename(checkScript(scriptPath))
+  return updateConfig((cfg) => {
+    if (asset) cfg.openMappings[name] = { assetId: Number(asset.assetId), assetName: String(asset.assetName) }
+    else delete cfg.openMappings[name]
+  })
+})
 handle('settings:secret', (name: SecretName, value: string | null) => {
   if (name === 'webhookUrl' && value?.trim() && !webhookPattern.test(value.trim())) {
     throw new Error('This is not a Discord webhook URL. Copy it from Channel settings, Integrations, Webhooks.')
@@ -193,14 +200,34 @@ handle('push:start', async (req: PushRequest) => {
   checkImages(req.update)
   if (!versionFormat.test(req.version)) throw new Error(`${req.version} is not a valid version`)
   const scriptPath = checkScript(req.scriptPath)
+  if (req.open && 'create' in req.open && !req.open.create.trim()) throw new Error('Give the new open source asset a name.')
+  if (req.open && 'assetId' in req.open && req.open.assetId === req.assetId) throw new Error('The open source copy needs its own asset, not the escrow one.')
   pushing = true
   cancelPush = false
   try {
-    log('push', `start ${scriptPath} -> asset ${req.assetId} version ${req.version} git=${req.git} replace=${req.replace}`)
+    log('push', `start ${scriptPath} -> asset ${req.assetId} version ${req.version} git=${req.git} replace=${req.replace} open=${req.open ? ('create' in req.open ? `new "${req.open.create}"` : req.open.assetId) : 'off'}`)
     await push({ ...req, scriptPath }, (p) => {
       if (p.status !== 'running' || p.progress === undefined) log('push', `${p.step} ${p.status}${p.message ? ': ' + p.message : ''}`)
       win?.webContents.send('push:progress', p)
     }, () => cancelPush)
+  } finally {
+    pushing = false
+  }
+})
+
+handle('push:open', async (req: OpenPushRequest) => {
+  if (pushing) throw new Error('A push is already running')
+  if (serverBusy()) throw new Error(serversRunning)
+  const scriptPath = checkScript(req.scriptPath)
+  if ('create' in req.open && !req.open.create.trim()) throw new Error('Give the new open source asset a name.')
+  if ('assetId' in req.open && req.open.assetId === req.assetId) throw new Error('The open source copy needs its own asset, not the escrow one.')
+  pushing = true
+  try {
+    log('push', `open copy only ${scriptPath} -> ${'create' in req.open ? `new "${req.open.create}"` : req.open.assetId}`)
+    return await pushOpenOnly({ ...req, scriptPath }, (p) => {
+      if (p.status !== 'running' || p.progress === undefined) log('push', `${p.step} ${p.status}${p.message ? ': ' + p.message : ''}`)
+      win?.webContents.send('push:progress', p)
+    })
   } finally {
     pushing = false
   }
