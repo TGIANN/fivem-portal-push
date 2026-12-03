@@ -2,6 +2,13 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.8.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.7.0...v1.8.0) (2026-12-03)
+
+
+### New Features
+
+* create the portal asset of a script that has none with its first push ([7da1fda](https://github.com/TGIANN/fivem-portal-push/commit/7da1fdae0a2b2807dcb40eb7b0ea1a0ed71f19c7))
+
 ## [1.7.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.6.2...v1.7.0) (2026-12-02)
 
 
