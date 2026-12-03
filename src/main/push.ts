@@ -32,6 +32,8 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
   let zipPath: string | null = null
   let before: string | null = null
   let zipInfo = { files: 0, size: 0 }
+  // null until the portal makes the new asset, when the push creates one.
+  let assetId: number | null = req.assetId
   // What a cancel has to clean up or report.
   let partialUpload: number | null = null
   let deletedVersion: string | null = null
@@ -64,34 +66,43 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
 
     stopIfCancelled()
     step('versions', 'running')
-    const detail = await assetDetail(req.assetId)
-    const versions = detail.versions ?? []
-    const existing = versions.find((v) => v.version === req.version)
-    if (existing && !req.replace) {
-      throw new Error(`Version ${req.version} already exists on the portal for ${detail.name}`)
-    }
-    if (existing) {
-      await deleteVersion(req.assetId, existing.id)
-      deletedVersion = existing.version
-      step('versions', 'done', `Deleted ${existing.version} to replace it`)
-    } else if (versions.length >= 5) {
-      const oldest = [...versions].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]
-      await deleteVersion(req.assetId, oldest.id)
-      deletedVersion = oldest.version
-      step('versions', 'done', `Deleted oldest version ${oldest.version}`)
+    if (assetId === null) {
+      step('versions', 'done', `New asset ${req.assetName}`)
     } else {
-      step('versions', 'done', `${versions.length}/5 slots used`)
+      const detail = await assetDetail(assetId)
+      const versions = detail.versions ?? []
+      const existing = versions.find((v) => v.version === req.version)
+      if (existing && !req.replace) {
+        throw new Error(`Version ${req.version} already exists on the portal for ${detail.name}`)
+      }
+      if (existing) {
+        await deleteVersion(assetId, existing.id)
+        deletedVersion = existing.version
+        step('versions', 'done', `Deleted ${existing.version} to replace it`)
+      } else if (versions.length >= 5) {
+        const oldest = [...versions].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]
+        await deleteVersion(assetId, oldest.id)
+        deletedVersion = oldest.version
+        step('versions', 'done', `Deleted oldest version ${oldest.version}`)
+      } else {
+        step('versions', 'done', `${versions.length}/5 slots used`)
+      }
     }
 
     stopIfCancelled()
-    step('upload', 'running', undefined, 0)
+    step('upload', 'running', assetId === null ? `Creating ${req.assetName}` : undefined, 0)
     const beta = isBetaVersion(req.version)
     const upload = await uploadZip(
-      req.assetId,
+      assetId ?? { create: req.assetName },
       { path: zip.path, size: zip.size, name: `${name}.zip` },
       { version: req.version, changelog: req.changelog.trim() || `Version ${req.version}`, beta },
       {
-        started: (id) => (partialUpload = id),
+        started: (versionId, id) => {
+          partialUpload = versionId
+          // Linked as soon as the portal makes it, so a failed or cancelled push never creates it twice.
+          if (assetId === null) updateConfig((cfg) => (cfg.mappings[name] = { assetId: id, assetName: req.assetName }))
+          assetId = id
+        },
         progress: (done, total) => step('upload', 'running', `Chunk ${done}/${total}`, done / total),
         stop: stopIfCancelled
       }
@@ -101,14 +112,14 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
     step('upload', 'done', beta ? 'Uploaded as release candidate' : 'Uploaded', 1)
 
     step('process', 'running', 'Waiting for portal')
-    await waitUntilActive(req.assetId, upload.versionId, processTimeout, (state) => step('process', 'running', `State: ${state}`))
+    await waitUntilActive(upload.assetId, upload.versionId, processTimeout, (state) => step('process', 'running', `State: ${state}`))
     step('process', 'done', 'Active on portal')
     live = true
 
     const repo = await gitRoot(req.scriptPath)
     const head = repo ? await headCommit(repo) : null
     updateConfig((cfg) => {
-      cfg.mappings[name] = { assetId: req.assetId, assetName: req.assetName }
+      cfg.mappings[name] = { assetId: upload.assetId, assetName: req.assetName }
       cfg.lastPush[name] = { version: req.version, commit: head, at: new Date().toISOString() }
       if (req.update?.package) cfg.packages[name] = req.update.package
       if (req.update?.discord || req.update?.apiAnnounce) cfg.update.roleId = req.update.roleId
@@ -160,8 +171,8 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
     // Cancelled or failed, the same clean-up: a half-made version left on the portal holds a slot, so the next
     // try would delete one more good version, and a manifest left bumped makes every retry a new version number.
     const notes = [wasCancelled ? 'Push cancelled.' : e instanceof Error ? e.message : String(e)]
-    if (partialUpload !== null) {
-      await deleteVersion(req.assetId, partialUpload).catch(() => notes.push('The unfinished upload could not be removed, so delete it on the portal.'))
+    if (partialUpload !== null && assetId !== null) {
+      await deleteVersion(assetId, partialUpload).catch(() => notes.push('The unfinished upload could not be removed, so delete it on the portal.'))
     }
     if (!uploaded && before !== null && before !== req.version) await writeManifestVersion(req.scriptPath, before)
     if (deletedVersion && !live) notes.push(`${deletedVersion} was already deleted from the portal.`)

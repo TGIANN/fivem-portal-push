@@ -75,6 +75,7 @@ export default function OpenSourceSection({ asset, creating, suggestedName, escr
       )}
       {asking && (
         <NameDialog
+          title="New open source asset"
           initial={suggestedName}
           onDone={(name) => {
             setAsking(false)
@@ -86,7 +87,8 @@ export default function OpenSourceSection({ asset, creating, suggestedName, escr
   )
 }
 
-function NameDialog({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
+/** Asks for the name of a portal asset the next push creates. */
+export function NameDialog({ title, initial, onDone }: { title: string; initial: string; onDone: (name: string | null) => void }) {
   const [name, setName] = useState(initial)
   const value = name.trim()
 
@@ -102,7 +104,7 @@ function NameDialog({ initial, onDone }: { initial: string; onDone: (name: strin
             }}
           >
             <header className="px-5 pt-4 pb-3">
-              <Dialog.Title className="text-headline font-semibold">New open source asset</Dialog.Title>
+              <Dialog.Title className="text-headline font-semibold">{title}</Dialog.Title>
               <Dialog.Description className="mt-0.5 text-footnote text-label-2">
                 The asset is created on the Cfx.re portal with the next push, under this name. Nothing is created before you push.
               </Dialog.Description>

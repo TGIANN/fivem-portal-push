@@ -5,6 +5,12 @@ import { errorMessage, normalizeName } from './lib'
 export function useAssetLink(script: ScriptInfo, config: AppConfig, auth: AuthState, onAuthError: (e: unknown) => void) {
   const [asset, setAsset] = useState<AssetMapping | null>(config.mappings[script.name] ?? null)
   const [autoMatched, setAutoMatched] = useState(false)
+  const linked = config.mappings[script.name] ?? null
+
+  // An asset linked elsewhere (a push that created it) shows up without reopening the script.
+  useEffect(() => {
+    if (!asset && linked) setAsset(linked)
+  }, [asset, linked])
   const [detail, setDetail] = useState<PortalAssetDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)

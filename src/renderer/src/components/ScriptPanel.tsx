@@ -1,4 +1,4 @@
-import { faArrowUpFromBracket, faDownload, faRotate, faXmark } from '@fortawesome/free-solid-svg-icons'
+import { faArrowUpFromBracket, faDownload, faPlus, faRotate, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppConfig, AuthState, PushProgress, PushStepId, ScriptInfo, UpdatePost } from '../../../shared/types'
 import { bumpVersion, compareVersions, isBetaVersion, latestVersion, pickVersion, versionFormat } from '../../../shared/version'
@@ -7,7 +7,7 @@ import { errorMessage } from '@/lib'
 import AssetPicker from './AssetPicker'
 import BundleSection from './BundleSection'
 import ChecksSection from './ChecksSection'
-import OpenSourceSection from './OpenSourceSection'
+import OpenSourceSection, { NameDialog } from './OpenSourceSection'
 import PushHistory from './PushHistory'
 import PortalVersions from './PortalVersions'
 import PushSteps from './PushSteps'
@@ -17,7 +17,7 @@ import VersionEditor from './VersionEditor'
 import ZipSection from './ZipSection'
 import { Button } from './ui/button'
 import { CopyButton } from './ui/copy-button'
-import { Group, Row } from './ui/group'
+import { Group, Row, Tag } from './ui/group'
 import { Switch } from './ui/switch'
 
 interface Props {
@@ -55,6 +55,10 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
   const [openName, setOpenName] = useState<string | null>(null)
   // A new asset is linked as soon as the portal makes it, even when the push fails after that, so it is never made twice.
   const openCreate = openAsset ? null : openName
+  // A new asset the next push makes for the script itself, for one that has no portal asset yet (an -assets resource).
+  const [newAssetName, setNewAssetName] = useState<string | null>(null)
+  const createAsset = link.asset ? null : newAssetName
+  const [askingName, setAskingName] = useState(false)
   const [retrying, setRetrying] = useState(false)
   const live = useRef(false)
   const patchDraft = useCallback((patch: Partial<UpdateDraft>) => setDraft((d) => ({ ...d, ...patch })), [])
@@ -122,12 +126,12 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
 
   const bundleBroken = zip.tree?.extras.some((e) => e.error) ?? false
   const openBroken = openAsset !== null && openAsset.assetId === link.asset?.assetId
-  const canPush = auth === 'loggedIn' && link.asset !== null && !issue?.error && !bundleBroken && !openBroken && !pushing
+  const canPush = auth === 'loggedIn' && (link.asset !== null || createAsset !== null) && !issue?.error && !bundleBroken && !openBroken && !pushing
   // Once the upload is finished the version is live, and there is nothing left to cancel.
   const canCancel = pushing && steps?.upload?.status !== 'done'
 
   const push = async () => {
-    if (!canPush || !link.asset) return
+    if (!canPush) return
     setPushing(true)
     setResult(null)
     setSteps({})
@@ -138,8 +142,8 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
     try {
       await window.api.push({
         scriptPath: script.path,
-        assetId: link.asset.assetId,
-        assetName: link.asset.assetName,
+        assetId: link.asset?.assetId ?? null,
+        assetName: link.asset?.assetName ?? createAsset ?? '',
         version: value,
         changelog: notes,
         git: useGit && Boolean(script.gitRoot),
@@ -159,6 +163,16 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
     } finally {
       setPushing(false)
       setCancelling(false)
+      // A new asset is linked once the portal makes it, even when a later step fails.
+      if (createAsset) {
+        const cfg = await window.api.getConfig().catch(() => null)
+        const made = cfg?.mappings[script.name]
+        if (cfg) onConfig(cfg)
+        if (made) {
+          link.pick(made)
+          setNewAssetName(null)
+        }
+      }
     }
   }
 
@@ -269,10 +283,19 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
           <Group
             header="Cfx.re portal"
             aside={
-              link.asset &&
-              latest && (
-                <Button variant="plain" size="sm" icon={faDownload} busy={downloads.progress[`version:${latest.id}`]?.status === 'running'} onClick={() => downloadVersion(latest.id)}>
-                  Download latest {latest.version}
+              link.asset ? (
+                latest && (
+                  <Button variant="plain" size="sm" icon={faDownload} busy={downloads.progress[`version:${latest.id}`]?.status === 'running'} onClick={() => downloadVersion(latest.id)}>
+                    Download latest {latest.version}
+                  </Button>
+                )
+              ) : createAsset ? (
+                <Button variant="plain" size="sm" icon={faXmark} disabled={pushing} onClick={() => setNewAssetName(null)}>
+                  Do not create
+                </Button>
+              ) : (
+                <Button variant="plain" size="sm" icon={faPlus} disabled={auth !== 'loggedIn' || pushing} onClick={() => setAskingName(true)}>
+                  New asset
                 </Button>
               )
             }
@@ -291,7 +314,27 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
               )
             }
           >
-            <AssetPicker value={link.asset} autoMatched={link.autoMatched} disabled={auth !== 'loggedIn'} onChange={link.pick} onError={onAuthError} />
+            {createAsset ? (
+              <Row>
+                <span className="text-body">New asset</span>
+                <span className="ml-auto flex min-w-0 items-center gap-2">
+                  <Tag tone="accent">Created with the next push</Tag>
+                  <span className="truncate text-label-2">{createAsset}</span>
+                </span>
+              </Row>
+            ) : (
+              <AssetPicker value={link.asset} autoMatched={link.autoMatched} disabled={auth !== 'loggedIn'} onChange={link.pick} onError={onAuthError} />
+            )}
+            {askingName && (
+              <NameDialog
+                title="New asset"
+                initial={script.name}
+                onDone={(name) => {
+                  setAskingName(false)
+                  if (name) setNewAssetName(name)
+                }}
+              />
+            )}
             {link.asset && (
               <PortalVersions
                 detail={link.detail}

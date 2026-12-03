@@ -200,12 +200,15 @@ handle('push:start', async (req: PushRequest) => {
   checkImages(req.update)
   if (!versionFormat.test(req.version)) throw new Error(`${req.version} is not a valid version`)
   const scriptPath = checkScript(req.scriptPath)
+  if (req.assetId === null && !req.assetName.trim()) throw new Error('Give the new asset a name.')
+  // A panel opened during an earlier push may not know about the asset that push made.
+  if (req.assetId === null && getConfig().mappings[basename(scriptPath)]) throw new Error('This script already has a portal asset linked. Open it again to see it.')
   if (req.open && 'create' in req.open && !req.open.create.trim()) throw new Error('Give the new open source asset a name.')
   if (req.open && 'assetId' in req.open && req.open.assetId === req.assetId) throw new Error('The open source copy needs its own asset, not the escrow one.')
   pushing = true
   cancelPush = false
   try {
-    log('push', `start ${scriptPath} -> asset ${req.assetId} version ${req.version} git=${req.git} replace=${req.replace} open=${req.open ? ('create' in req.open ? `new "${req.open.create}"` : req.open.assetId) : 'off'}`)
+    log('push', `start ${scriptPath} -> asset ${req.assetId ?? `new "${req.assetName}"`} version ${req.version} git=${req.git} replace=${req.replace} open=${req.open ? ('create' in req.open ? `new "${req.open.create}"` : req.open.assetId) : 'off'}`)
     await push({ ...req, scriptPath }, (p) => {
       if (p.status !== 'running' || p.progress === undefined) log('push', `${p.step} ${p.status}${p.message ? ': ' + p.message : ''}`)
       win?.webContents.send('push:progress', p)

@@ -317,7 +317,8 @@ export type AuthState = 'unknown' | 'checking' | 'loggedIn' | 'loggedOut'
 
 export interface PushRequest {
   scriptPath: string
-  assetId: number
+  /** null: the push creates a new portal asset named assetName. */
+  assetId: number | null
   assetName: string
   version: string
   changelog: string
