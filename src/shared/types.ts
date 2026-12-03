@@ -26,6 +26,8 @@ export interface PortalVersion {
   changelog: string
   is_release_candidate: boolean
   packs?: PortalPack[]
+  /** Why the portal refused the version, per resource. */
+  errors?: Record<string, string[]>
 }
 
 /** Your own assets download through "assets", the ones granted to you through "asset-grants". */

@@ -46,7 +46,10 @@ export async function waitUntilActive(assetId: number, versionId: number, timeou
     const v = (await assetDetail(assetId)).versions.find((x) => x.id === versionId)
     const state = v?.state ?? 'unknown'
     if (state === 'active') return
-    if (/fail|error|reject|invalid/i.test(state)) throw new Error(`Portal processing failed (state: ${state})`)
+    if (/fail|error|reject|invalid/i.test(state)) {
+      const why = Object.values(v?.errors ?? {}).flat()
+      throw new Error(`Portal processing failed (state: ${state})${why.length ? `: ${why.slice(0, 3).join('; ')}${why.length > 3 ? ` and ${why.length - 3} more` : ''}` : ''}`)
+    }
     if (Date.now() - start > timeout) throw new Error(`Portal is still processing (state: ${state}). Check the portal later.`)
     onState(state)
     await new Promise((r) => setTimeout(r, 2000))
