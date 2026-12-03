@@ -16,6 +16,7 @@ import { changedFiles, gitRoot } from './git'
 import { scriptHistory } from './history'
 import { compileRules, ignoreRules, isExcluded, writeLocalPatterns, zipTree } from './ignore'
 import { assetDetail, AuthError, checkAuth, fetchToFile, listAssets, login, logout, packDownloadUrl } from './portal'
+import { runBatch } from './batch'
 import { push, pushOpenOnly } from './push'
 import { takeScreenshots } from './screenshots'
 import { scanScripts } from './scripts'
@@ -525,6 +526,8 @@ handle('appUpdate:install', () => {
 
 const screenshots = process.argv.includes('--screenshots')
 const demo = screenshots || process.argv.includes('--demo')
+const batchAt = process.argv.indexOf('--batch')
+const batchFile = batchAt === -1 ? null : process.argv[batchAt + 1] ?? null
 
 if (screenshots) {
   app.disableHardwareAcceleration()
@@ -541,6 +544,12 @@ if (!demo && !app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    if (batchFile) {
+      runBatch(batchFile)
+        .catch((e) => log('batch', `stopped: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => app.quit())
+      return
+    }
     win = new BrowserWindow({
       width: screenshots ? 1280 : 1240,
       height: screenshots ? 820 : 800,
@@ -584,5 +593,6 @@ if (!demo && !app.requestSingleInstanceLock()) {
     else win.loadFile(join(__dirname, '../renderer/index.html'))
   })
 
-  app.on('window-all-closed', () => app.quit())
+  // A batch has no window of its own; it quits when the last script is done.
+  app.on('window-all-closed', () => !batchFile && app.quit())
 }

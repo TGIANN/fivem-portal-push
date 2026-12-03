@@ -202,6 +202,23 @@ A failed post does not undo the upload. The progress list shows the error and a 
 
 Any site can take the updates: it needs three small endpoints (a connection test, create an update, add an image) behind a Bearer key. The requests, every field, the answers the app expects and example servers are in **[docs/update-api.md](docs/update-api.md)**.
 
+## Batch push
+
+To push many scripts at once, close the app and run it with a job file:
+
+```
+"FiveM Portal Push.exe" --batch jobs.json
+```
+
+```json
+[
+  { "script": "C:/server/resources/my-script-assets", "create": true },
+  { "script": "C:/server/resources/my-script", "notes": "- New props.", "needs": "my-script-assets" }
+]
+```
+
+Each script is pushed with the choices the Push page starts with: the next patch version (or the manifest version when it is newer than the portal's), the changed files as the changelog, the open source copy when one is linked, and the update post from Settings when the job has `notes`. Git commits stay off. `create` makes the portal asset when the script has none, and `needs` skips a script when the job it depends on failed. The app logs in the way it does on start, and writes one result line per script to `jobs.json.results.jsonl`.
+
 ## Download assets
 
 The **Download** page in the left bar has two lists: **Granted to me** (assets you bought or were given) and **Created by me** (your own uploads). Pick the folder they go to once, tick the assets and press **Download**.
