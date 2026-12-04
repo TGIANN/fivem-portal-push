@@ -3,7 +3,7 @@ import { basename } from 'path'
 import type { AssetMapping, OpenPushRequest, PushProgress, PushRequest, PushStepId } from '../shared/types'
 import { isBetaVersion } from '../shared/version'
 import { runChecks } from './checks'
-import { commitAndPush, gitRoot, headCommit } from './git'
+import { behindUpstream, commitAndPush, gitRoot, headCommit } from './git'
 import { addHistory } from './history'
 import { openSourceManifest, readManifestVersion, writeManifestVersion } from './manifest'
 import { assetDetail, deleteVersion } from './portal'
@@ -47,6 +47,13 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
     step('zip', 'running', 'Checking for secrets')
     const blocked = (await runChecks(req.scriptPath)).secrets.filter((s) => s.sure && !s.allowed)
     if (blocked.length) throw new Error(`${blocked[0].kind} in ${blocked[0].file}, line ${blocked[0].line}. Remove it or allow it under Before upload.`)
+
+    const gitRepo = req.git ? await gitRoot(req.scriptPath) : null
+    if (gitRepo) {
+      step('zip', 'running', 'Checking the repo is up to date')
+      const behind = await behindUpstream(gitRepo)
+      if (behind) throw new Error(`The repo is ${behind} ${behind === 1 ? 'commit' : 'commits'} behind its remote. Pull first, so the portal gets the same code as the remote.`)
+    }
 
     step('manifest', 'running')
     before = await readManifestVersion(req.scriptPath)
@@ -155,7 +162,7 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
 
     if (req.git && repo) {
       step('git', 'running')
-      const commit = await commitAndPush(repo, req.scriptPath, `${name} ${req.version}`, (m) => step('git', 'running', m))
+      const commit = await commitAndPush(repo, req.scriptPath, `${name} ${req.version}`, req.changelog, (m) => step('git', 'running', m))
       updateConfig((cfg) => {
         cfg.lastPush[name].commit = commit
       })

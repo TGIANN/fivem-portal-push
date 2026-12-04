@@ -141,13 +141,28 @@ async function collapseDirs(dir: string, changes: ChangedFile[]): Promise<Change
   return [...out.values()]
 }
 
-export async function commitAndPush(root: string, dir: string, message: string, log: (msg: string) => void): Promise<string | null> {
+/**
+ * Commits on the upstream branch that are not here yet, after a fetch; 0 when the branch has no upstream.
+ * A push from a repo that is behind would send the portal older code than the remote has, then fail at git push.
+ */
+export async function behindUpstream(root: string): Promise<number> {
+  try {
+    await git(root, ['rev-parse', '--abbrev-ref', '@{u}'])
+  } catch {
+    return 0
+  }
+  await git(root, ['fetch', '--quiet'])
+  return parseInt((await git(root, ['rev-list', '--count', 'HEAD..@{u}'])).trim(), 10) || 0
+}
+
+/** `body` goes under the subject line, e.g. the changelog, so the commit carries the same notes as the portal. */
+export async function commitAndPush(root: string, dir: string, message: string, body: string, log: (msg: string) => void): Promise<string | null> {
   const scope = toRepoPath(root, dir) || '.'
   await git(root, ['add', '-A', '--', scope])
 
   const staged = await git(root, ['diff', '--cached', '--name-only', '--', scope])
   if (staged.trim()) {
-    await git(root, ['commit', '-m', message, '--only', '--', scope])
+    await git(root, ['commit', '-m', message, ...(body.trim() ? ['-m', body.trim()] : []), '--only', '--', scope])
     log('Committed')
   } else {
     log('Nothing to commit, pushing existing commits')
