@@ -129,7 +129,9 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
       cfg.mappings[name] = { assetId: upload.assetId, assetName: req.assetName }
       cfg.lastPush[name] = { version: req.version, commit: head, at: new Date().toISOString() }
       if (req.update?.package) cfg.packages[name] = req.update.package
-      if (req.update?.discord || req.update?.apiAnnounce) cfg.update.roleId = req.update.roleId
+      // The tag is the script's own: writing it to the default made the next
+      // script without a tag of its own ping this script's buyers.
+      if (req.update?.discord || req.update?.apiAnnounce) cfg.roles[name] = req.update.roleId
       if (!repo) return
       if (req.git === cfg.gitDefault) delete cfg.git[name]
       else cfg.git[name] = req.git
