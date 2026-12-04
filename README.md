@@ -105,7 +105,7 @@ The bar on the left has four pages: **Push** uploads one script at a time, **Esc
 
 - **Open source copy.** Sell the same script open source too: link a second portal asset and every push uploads an unencrypted copy of the same version to it after the escrow one is live. See [Open source copy](#open-source-copy).
 - **Update post.** Post the update notes, changed files, Tebex package, a role tag and images to your own site and/or Discord (webhook or bot). The package and role are saved for each script. See [Update post](#update-post).
-- **GitHub.** Commits only that resource folder as `<name> <version>` and pushes the current branch.
+- **GitHub.** Commits only that resource folder as `<name> <version>`, with the changelog as the commit body, and pushes the current branch. Before anything is uploaded it fetches and stops if the branch is behind its remote, so the portal never gets older code than GitHub. A GitHub Action can turn those commits into releases.
 
 <p align="center">
   <img src="docs/screenshot-update.png" alt="Update post section with package, role tag and notes" width="80%">
@@ -202,7 +202,7 @@ A push from a tool starts exactly as the Push page would: the next version, the 
 4. The app writes the version into `fxmanifest.lua`, zips the folder (the zip root is the resource name, as the portal expects, plus any extra content), frees a version slot if needed, uploads the zip in 2 MB chunks and waits until the portal marks the version as active. If the portal refuses the version, the error says why.
 5. If an open source asset is linked, it uploads the [open source copy](#open-source-copy).
 6. If an update post target is on, it sends the update notes to your API and/or Discord.
-7. If the GitHub switch is on, it commits only that folder and pushes.
+7. If the GitHub switch is on, it commits only that folder, with the changelog as the commit body, and pushes. (Before step 1 it checks that the branch is not behind its remote.)
 
 The gear button at the bottom of the left bar opens **Settings**: app updates, the build folders for the changelog, which switches start on for every script, what happens to old folders on server updates, the connections for the update API, Discord and Tebex, and the MCP server.
 
