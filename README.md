@@ -217,7 +217,7 @@ To push many scripts at once, close the app and run it with a job file:
 ]
 ```
 
-Each script is pushed with the choices the Push page starts with: the next patch version (or the manifest version when it is newer than the portal's), the changed files as the changelog, the open source copy when one is linked, and the update post from Settings when the job has `notes`. Git commits stay off. `create` makes the portal asset when the script has none, and `needs` skips a script when the job it depends on failed. The app logs in the way it does on start, and writes one result line per script to `jobs.json.results.jsonl`.
+Each script is pushed with the choices the Push page starts with: the next patch version (or the manifest version when it is newer than the portal's), the changed files as the changelog, the open source copy when one is linked, the update post from Settings when the job has `notes`, and the script's git commit and push setting. `create` makes the portal asset when the script has none, and `needs` skips a script when the job it depends on failed. The app logs in the way it does on start, and writes one result line per script to `jobs.json.results.jsonl`.
 
 ## Download assets
 

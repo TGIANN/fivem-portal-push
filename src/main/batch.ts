@@ -15,8 +15,8 @@ import { tebexPackages } from './updates'
 
 /**
  * `--batch <jobs.json>`: pushes many scripts one after another without a window, with the choices the Push page
- * starts with (next version, changed files as the changelog, open source copy when linked, the default update post).
- * Git stays off. Results go to `<jobs.json>.results.jsonl`, one line per script.
+ * starts with (next version, changed files as the changelog, open source copy when linked, the default update post,
+ * the git commit and push setting). Results go to `<jobs.json>.results.jsonl`, one line per script.
  */
 interface BatchJob {
   /** Script folder. */
@@ -121,7 +121,7 @@ export async function runBatch(file: string): Promise<void> {
           assetName,
           version,
           changelog: changed,
-          git: false,
+          git: getConfig().git[name] ?? getConfig().gitDefault,
           update: job.notes ? await updatePost(name, assetName, job.notes, changed) : null,
           replace: false,
           open: getConfig().openMappings[name] ?? null
