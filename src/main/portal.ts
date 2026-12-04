@@ -308,6 +308,11 @@ export function deleteVersion(id: number, versionId: number): Promise<unknown> {
   return request('DELETE', `assets/${id}/versions/${versionId}`)
 }
 
+/** Asks the portal to convert a version for GTA V Enhanced, as its Upgrade button does. */
+export function upgradeVersion(id: number, versionId: number): Promise<unknown> {
+  return request('POST', `assets/${id}/versions/${versionId}/upgrade`, { target: 'gta5enhanced' })
+}
+
 interface ReUploadResponse {
   asset_id: number
   version_id: number

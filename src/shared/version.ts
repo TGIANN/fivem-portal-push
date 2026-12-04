@@ -60,6 +60,17 @@ export function latestVersion(versions: string[]): string | null {
   return versions.reduce<string | null>((max, v) => (max === null || compareVersions(v, max) > 0 ? v : max), null)
 }
 
+/**
+ * The version a push starts with: the manifest's when it is newer than everything on the portal, else the next
+ * patch after the newest (after a beta, its release).
+ */
+export function suggestVersion(local: string | null, portal: string[]): string {
+  const portalLatest = latestVersion(portal)
+  if (local && !portal.includes(local) && (!portalLatest || compareVersions(local, portalLatest) > 0)) return local
+  const base = latestVersion([local, portalLatest].filter((v): v is string => Boolean(v))) ?? '1.0.0'
+  return bumpVersion(base, 'patch')
+}
+
 /** Every version an encrypt run uploads has this changelog prefix; only those are ever replaced. */
 export const encryptChangelog = 'Encrypted from '
 

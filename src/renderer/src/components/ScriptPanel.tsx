@@ -1,7 +1,7 @@
 import { faArrowUpFromBracket, faDownload, faPlus, faRotate, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppConfig, AuthState, PushProgress, PushStepId, ScriptInfo, UpdatePost } from '../../../shared/types'
-import { bumpVersion, compareVersions, isBetaVersion, latestVersion, pickVersion, versionFormat } from '../../../shared/version'
+import { compareVersions, isBetaVersion, latestVersion, pickVersion, suggestVersion, versionFormat } from '../../../shared/version'
 import { formatChanges, useAssetLink, useChecks, useDownloadProgress, useGitChanges, useZipTree } from '@/hooks'
 import { errorMessage } from '@/lib'
 import AssetPicker from './AssetPicker'
@@ -69,10 +69,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
   const portalVersions = useMemo(() => link.detail?.versions?.map((v) => v.version) ?? [], [link.detail])
   const portalLatest = latestVersion(portalVersions)
   const base = latestVersion([script.version, portalLatest].filter((v): v is string => Boolean(v))) ?? '1.0.0'
-  const suggestion =
-    script.version && !portalVersions.includes(script.version) && (!portalLatest || compareVersions(script.version, portalLatest) > 0)
-      ? script.version
-      : bumpVersion(base, 'patch')
+  const suggestion = suggestVersion(script.version, portalVersions)
   const value = version ?? suggestion
   const replaced = link.detail?.versions?.find((v) => v.version === value) ?? null
   const replacing = replaced !== null && replaceVersion === value

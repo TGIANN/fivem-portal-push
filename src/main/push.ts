@@ -13,7 +13,7 @@ import { uploadZip, waitUntilActive } from './upload'
 import { zipResource } from './zip'
 
 /** A step after the version went live failed; the step shows its own error. */
-class AfterLiveError extends Error {}
+export class AfterLiveError extends Error {}
 class PushCancelled extends Error {}
 const processTimeout = 5 * 60 * 1000
 

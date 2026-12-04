@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { demoApi } from './demo'
 import type {
   AppConfig,
+  McpSettings,
+  McpState,
   AssetMapping,
   OpenPushRequest,
   AppUpdateState,
@@ -121,7 +123,12 @@ const api = {
   openServerBackups: (server: string) => call<string>('servers:openBackups', server),
   onServerState: (cb: (s: ServerState) => void) => on('servers:state', cb),
   onServerProgress: (cb: (p: ServerProgress) => void) => on('servers:progress', cb),
-  onOpenScript: (cb: (path: string) => void) => on('script:open', cb)
+  onOpenScript: (cb: (path: string) => void) => on('script:open', cb),
+  onConfigChanged: (cb: (config: AppConfig) => void) => on('config:changed', cb),
+  mcpState: () => call<McpState>('mcp:state'),
+  setMcp: (patch: Partial<McpSettings>) => call<McpState>('mcp:set', patch),
+  copyMcpCommand: () => call<void>('mcp:copyCommand'),
+  rotateMcpToken: () => call<void>('mcp:rotate')
 }
 
 export type Api = typeof api

@@ -70,6 +70,9 @@ export default function App() {
     })
   }, [reloadConfig, rescan])
 
+  // Links an AI tool changed through the MCP server.
+  useEffect(() => window.api.onConfigChanged(setConfig), [])
+
   const login = async (method: LoginMethod) => {
     setWaiting(method)
     setAuthError(null)

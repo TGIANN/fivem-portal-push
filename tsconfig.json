@@ -12,5 +12,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "paths": { "@/*": ["./src/renderer/src/*"] }
   },
-  "include": ["src/**/*", "electron.vite.config.ts"]
+  "include": ["src/**/*", "test/**/*", "electron.vite.config.ts"]
 }

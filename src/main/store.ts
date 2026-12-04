@@ -24,13 +24,14 @@ const defaults: AppConfig = {
   downloadDir: null,
   downloadExtract: false,
   servers: { dirs: [], auto: false, interval: 60, backup: true, keep: [], links: {} },
+  mcp: { enabled: false, port: 47823 },
   secrets: { apiKey: false, botToken: false, webhookUrl: false }
 }
 
 let config: AppConfig = defaults
 
 const saved = readJsonFile<Partial<AppConfig>>(file)
-if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers } }
+if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers }, mcp: { ...defaults.mcp, ...saved.mcp } }
 
 export function getConfig(): AppConfig {
   config.secrets = secretFlags()

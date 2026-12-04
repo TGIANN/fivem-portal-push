@@ -1,14 +1,15 @@
 import './paths'
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
 import { randomUUID } from 'crypto'
 import { existsSync, statSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import { cleanBuildDirs } from '../shared/buildDirs'
-import type { AssetMapping, BundleSpec, OpenPushRequest, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
+import type { AssetMapping, BundleSpec, McpSettings, OpenPushRequest, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
 import { checkAppUpdate, downloadAppUpdate, getAppUpdate, installAppUpdate, startAppUpdates } from './appUpdate'
 import { pickPack, safeName } from './archive'
 import { browserLogin, cancelBrowserLogin, extensionDir } from './browserLogin'
 import { isInside, readBundle, toSource, writeBundle } from './bundle'
+import { busy, checkScript } from './busy'
 import { runChecks } from './checks'
 import { listDownloadables, runDownloads } from './downloads'
 import { folderProblem, runEncrypt } from './encrypt'
@@ -26,12 +27,10 @@ import { getConfig, updateConfig } from './store'
 import { apiRoles, checkTarget, discordRoles, imageExtensions, postUpdate, tebexPackages, webhookPattern } from './updates'
 import { isBetaVersion, ownVersion, versionFormat } from '../shared/version'
 import { log, logFile } from './log'
+import { mcpCommand, mcpState, syncMcp } from './mcp/service'
+import { mcpToken } from './secrets'
 
 let win: BrowserWindow | null = null
-// A push and a folder encryption both upload; only one runs at a time.
-let pushing = false
-let cancelPush = false
-let downloading = false
 let cancelDownloads = false
 
 function scriptArg(argv: string[]): string | null {
@@ -50,13 +49,6 @@ function openScript(dir: string | null): void {
     updateConfig((c) => c.roots.push(dirname(dir)))
   }
   win.webContents.send('script:open', dir)
-}
-
-/** Paths from the renderer must be a script in one of the sidebar folders. */
-function checkScript(path: string): string {
-  const dir = resolve(path)
-  if (!getConfig().roots.some((r) => isInside(resolve(r), dir)) || !existsSync(join(dir, 'fxmanifest.lua'))) throw new Error(`${dir} is not a script in your folders`)
-  return dir
 }
 
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => Promise<R> | R): void {
@@ -196,7 +188,7 @@ handle('settings:gitDefault', (value: boolean) =>
 )
 
 handle('push:start', async (req: PushRequest) => {
-  if (pushing) throw new Error('A push is already running')
+  if (busy.pushing) throw new Error('A push is already running')
   if (serverBusy()) throw new Error(serversRunning)
   checkImages(req.update)
   if (!versionFormat.test(req.version)) throw new Error(`${req.version} is not a valid version`)
@@ -206,26 +198,26 @@ handle('push:start', async (req: PushRequest) => {
   if (req.assetId === null && getConfig().mappings[basename(scriptPath)]) throw new Error('This script already has a portal asset linked. Open it again to see it.')
   if (req.open && 'create' in req.open && !req.open.create.trim()) throw new Error('Give the new open source asset a name.')
   if (req.open && 'assetId' in req.open && req.open.assetId === req.assetId) throw new Error('The open source copy needs its own asset, not the escrow one.')
-  pushing = true
-  cancelPush = false
+  busy.pushing = true
+  busy.cancelPush = false
   try {
     log('push', `start ${scriptPath} -> asset ${req.assetId ?? `new "${req.assetName}"`} version ${req.version} git=${req.git} replace=${req.replace} open=${req.open ? ('create' in req.open ? `new "${req.open.create}"` : req.open.assetId) : 'off'}`)
     await push({ ...req, scriptPath }, (p) => {
       if (p.status !== 'running' || p.progress === undefined) log('push', `${p.step} ${p.status}${p.message ? ': ' + p.message : ''}`)
       win?.webContents.send('push:progress', p)
-    }, () => cancelPush)
+    }, () => busy.cancelPush)
   } finally {
-    pushing = false
+    busy.pushing = false
   }
 })
 
 handle('push:open', async (req: OpenPushRequest) => {
-  if (pushing) throw new Error('A push is already running')
+  if (busy.pushing) throw new Error('A push is already running')
   if (serverBusy()) throw new Error(serversRunning)
   const scriptPath = checkScript(req.scriptPath)
   if ('create' in req.open && !req.open.create.trim()) throw new Error('Give the new open source asset a name.')
   if ('assetId' in req.open && req.open.assetId === req.assetId) throw new Error('The open source copy needs its own asset, not the escrow one.')
-  pushing = true
+  busy.pushing = true
   try {
     log('push', `open copy only ${scriptPath} -> ${'create' in req.open ? `new "${req.open.create}"` : req.open.assetId}`)
     return await pushOpenOnly({ ...req, scriptPath }, (p) => {
@@ -233,12 +225,12 @@ handle('push:open', async (req: OpenPushRequest) => {
       win?.webContents.send('push:progress', p)
     })
   } finally {
-    pushing = false
+    busy.pushing = false
   }
 })
 
 handle('push:cancel', () => {
-  cancelPush = true
+  busy.cancelPush = true
 })
 
 // ---------- Downloads ----------
@@ -296,17 +288,17 @@ handle('downloads:open', () => {
   return shell.openPath(dir)
 })
 handle('downloads:start', async (keys: string[]) => {
-  if (downloading) throw new Error('A download is already running')
+  if (busy.downloading) throw new Error('A download is already running')
   if (serverBusy()) throw new Error(serversRunning)
   const { downloadDir, downloadExtract } = getConfig()
   if (!downloadDir) throw new Error('Pick a download folder first')
-  downloading = true
+  busy.downloading = true
   cancelDownloads = false
   try {
     log('download', `bulk ${keys.length} items -> ${downloadDir} extract=${downloadExtract}`)
     return await runDownloads(keys, downloadDir, downloadExtract, sendDownload, () => cancelDownloads, askConflicts)
   } finally {
-    downloading = false
+    busy.downloading = false
     answerConflicts = null
   }
 })
@@ -379,7 +371,7 @@ handle('encrypt:open', (id: string, which: 'source' | 'target') => {
   return shell.openPath(path)
 })
 handle('encrypt:run', async (id: string) => {
-  if (pushing) throw new Error('A push or another encryption is already running')
+  if (busy.pushing) throw new Error('A push or another encryption is already running')
   if (serverBusy()) throw new Error(serversRunning)
   const job = jobOf(id)
   const previous = ownVersion(job)
@@ -395,9 +387,12 @@ handle('encrypt:run', async (id: string) => {
       detail: 'It becomes a new active version of that asset, and everyone the asset is granted to can download it. Later runs replace only this version.'
     })
     if (response !== 0) return getConfig()
+    // An AI tool may have started a push while the dialog was open.
+    if (busy.pushing) throw new Error('A push or another encryption is already running')
+    if (serverBusy()) throw new Error(serversRunning)
   }
-  pushing = true
-  cancelPush = false
+  busy.pushing = true
+  busy.cancelPush = false
   // Survives a failed run, so the next one still replaces the version this job uploaded.
   let uploaded = { versionId: previous?.id, version: previous?.version }
   const save = (ok: boolean, message: string): void => {
@@ -415,7 +410,7 @@ handle('encrypt:run', async (id: string) => {
         if (p.status !== 'running' || p.progress === undefined) log('encrypt', `${p.step} ${p.status}${p.message ? ': ' + p.message : ''}`)
         win?.webContents.send('encrypt:progress', p)
       },
-      () => cancelPush,
+      () => busy.cancelPush,
       (versionId, version) => (uploaded = { versionId, version })
     )
     save(true, result.message)
@@ -424,11 +419,11 @@ handle('encrypt:run', async (id: string) => {
     save(false, e instanceof Error ? e.message : String(e))
     throw e
   } finally {
-    pushing = false
+    busy.pushing = false
   }
 })
 handle('encrypt:cancel', () => {
-  cancelPush = true
+  busy.cancelPush = true
 })
 // ---------- Server updates ----------
 
@@ -455,7 +450,7 @@ handle('servers:removeDir', async (dir: string) => {
 })
 handle('servers:check', () => checkServers())
 handle('servers:update', async (paths: string[]) => {
-  if (pushing || downloading) throw new Error('Wait for the push, encryption or download to finish first.')
+  if (busy.pushing || busy.downloading) throw new Error('Wait for the push, encryption or download to finish first.')
   if (!Array.isArray(paths)) throw new Error('Bad list')
   // Only scripts of the last scan, so the window can not name a folder elsewhere.
   const rows = (serverState().scripts ?? []).filter((s) => paths.includes(s.path) && s.grantId !== null)
@@ -471,6 +466,8 @@ handle('servers:update', async (paths: string[]) => {
       detail: `${open.map((s) => s.name).join(', ')} ${open.length === 1 ? 'has' : 'have'} no .fxap file, so ${open.length === 1 ? 'it looks' : 'they look'} like open source copies. The portal version is the encrypted build.`
     })
     if (response !== 0) return { done: 0, failed: 0 }
+    // An AI tool may have started a push while the dialog was open.
+    if (busy.pushing || busy.downloading) throw new Error('Wait for the push, encryption or download to finish first.')
   }
   return updateServers(rows.map((s) => s.path))
 })
@@ -516,11 +513,33 @@ handle('history:get', (scriptPath: string) => scriptHistory(basename(checkScript
 handle('shell:open', (path: string) => shell.openPath(checkScript(path)))
 handle('log:open', () => shell.openPath(logFile))
 
+// ---------- MCP ----------
+
+/** Tells the window what an AI tool changed, so it shows the same links as the config file. */
+const configChanged = (): void => win?.webContents.send('config:changed', getConfig())
+
+handle('mcp:state', () => mcpState())
+handle('mcp:set', async (patch: Partial<McpSettings>) => {
+  const port = patch.port === undefined ? undefined : Number(patch.port)
+  if (port !== undefined && (!Number.isInteger(port) || port < 1024 || port > 65535)) throw new Error('Pick a port from 1024 to 65535.')
+  updateConfig((cfg) => {
+    if (patch.enabled !== undefined) cfg.mcp.enabled = Boolean(patch.enabled)
+    if (port !== undefined) cfg.mcp.port = port
+  })
+  return syncMcp(configChanged)
+})
+// The token stays in the main process: it goes to the clipboard inside the command, never to the window.
+handle('mcp:copyCommand', () => clipboard.writeText(mcpCommand()))
+handle('mcp:rotate', () => {
+  mcpToken(true)
+  clipboard.writeText(mcpCommand())
+})
+
 handle('appUpdate:get', () => getAppUpdate())
 handle('appUpdate:check', () => checkAppUpdate())
 handle('appUpdate:download', () => downloadAppUpdate())
 handle('appUpdate:install', () => {
-  if (pushing || downloading || serverBusy()) throw new Error('Wait for the push, encryption, download or server update to finish before restarting.')
+  if (busy.pushing || busy.downloading || serverBusy()) throw new Error('Wait for the push, encryption, download or server update to finish before restarting.')
   installAppUpdate()
 })
 
@@ -580,11 +599,12 @@ if (!demo && !app.requestSingleInstanceLock()) {
     } else if (!demo) {
       win.webContents.once('did-finish-load', () => {
         openScript(scriptArg(process.argv))
+        void syncMcp(configChanged)
         startAppUpdates((state) => win?.webContents.send('appUpdate:state', state))
         startServers(
           (state) => win?.webContents.send('servers:state', state),
           (p) => win?.webContents.send('servers:progress', p),
-          () => pushing || downloading
+          () => busy.pushing || busy.downloading
         )
       })
     }

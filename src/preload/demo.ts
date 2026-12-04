@@ -52,6 +52,7 @@ const config: AppConfig = {
   downloadDir: 'D:\\FiveM\\downloads',
   downloadExtract: true,
   servers: { dirs: ['D:\\FXServer\\server-data\\resources'], auto: true, interval: 60, backup: true, keep: ['config.lua'], links: {} },
+  mcp: { enabled: true, port: 47823 },
   secrets: { apiKey: true, botToken: true, webhookUrl: false }
 }
 
@@ -234,7 +235,7 @@ async function push(): Promise<void> {
   ]
   for (const [step, message] of steps) {
     emit(step, 'running')
-    await wait(250)
+    await wait(step === 'upload' || step === 'process' ? 600 : 350)
     if (cancelDemo) {
       emit(step, 'error', 'Push cancelled.')
       throw new Error('Push cancelled.')
@@ -529,5 +530,13 @@ export const demoApi: Api = {
     serverProgressListeners.add(cb)
     return () => serverProgressListeners.delete(cb)
   },
-  onOpenScript: () => () => undefined
+  onOpenScript: () => () => undefined,
+  onConfigChanged: () => () => undefined,
+  mcpState: async () => ({ running: config.mcp.enabled, url: `http://127.0.0.1:${config.mcp.port}/mcp`, error: null }),
+  setMcp: async (patch) => {
+    config.mcp = { ...config.mcp, ...patch }
+    return { running: config.mcp.enabled, url: `http://127.0.0.1:${config.mcp.port}/mcp`, error: null }
+  },
+  copyMcpCommand: async () => undefined,
+  rotateMcpToken: async () => undefined
 }

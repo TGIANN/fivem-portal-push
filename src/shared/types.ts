@@ -28,6 +28,11 @@ export interface PortalVersion {
   packs?: PortalPack[]
   /** Why the portal refused the version, per resource. */
   errors?: Record<string, string[]>
+  /** Games it has downloads for: gta5, gta5enhanced, rdr3. */
+  supported_games?: string[]
+  /** The portal can try to convert it for GTA V Enhanced. */
+  can_upgrade?: boolean
+  upgrade_pending?: boolean
 }
 
 /** Your own assets download through "assets", the ones granted to you through "asset-grants". */
@@ -201,6 +206,18 @@ export interface LastPush {
 export type DiscordMode = 'webhook' | 'bot'
 export type SecretName = 'apiKey' | 'botToken' | 'webhookUrl'
 
+/** The MCP server AI tools reach the app through, on this PC only. */
+export interface McpSettings {
+  enabled: boolean
+  port: number
+}
+
+export interface McpState {
+  running: boolean
+  url: string
+  error: string | null
+}
+
 export interface UpdateSettings {
   apiDefault: boolean
   discordDefault: boolean
@@ -271,6 +288,7 @@ export interface AppConfig {
   /** Unpack bulk downloads into folders instead of keeping the zips. */
   downloadExtract: boolean
   servers: ServerSettings
+  mcp: McpSettings
   /** Which secrets are saved. The values never leave the main process. */
   secrets: Record<SecretName, boolean>
 }

@@ -1,10 +1,10 @@
 import { faGear, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { defaultBuildDirs } from '../../../shared/buildDirs'
 import { updateApiDocsUrl } from '../../../shared/links'
-import type { AppConfig, AppUpdateState, DiscordMode, SecretName, UpdateSettings, UpdateTarget } from '../../../shared/types'
+import type { AppConfig, AppUpdateState, DiscordMode, McpState, SecretName, UpdateSettings, UpdateTarget } from '../../../shared/types'
 import { cn, errorMessage } from '@/lib'
 import { Button } from './ui/button'
 import { Group, Row } from './ui/group'
@@ -160,6 +160,65 @@ function BuildFolders({ dirs, onSave }: { dirs: string[]; onSave: (dirs: string[
       footer="Paths from the script folder. A change inside one of these is a single line in the changelog, telling buyers to replace the whole folder."
     >
       <PatternRows items={dirs} placeholder="Add a folder like web/app" addLabel="Add folder" onSave={onSave} />
+    </Group>
+  )
+}
+
+/** The MCP server AI tools (Claude Code and others) drive the app through. The token never reaches this window. */
+function AiTools({ config, onConfig }: { config: AppConfig; onConfig: (c: AppConfig) => void }) {
+  const [state, setState] = useState<McpState | null>(null)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => {
+    window.api.mcpState().then(setState, () => undefined)
+  }, [])
+
+  const set = async (patch: { enabled?: boolean; port?: number }) => {
+    setNote(null)
+    try {
+      setState(await window.api.setMcp(patch))
+      onConfig(await window.api.getConfig())
+    } catch (e) {
+      setNote({ ok: false, text: errorMessage(e) })
+    }
+  }
+  const copy = async (rotate: boolean) => {
+    try {
+      await (rotate ? window.api.rotateMcpToken() : window.api.copyMcpCommand())
+      setNote({ ok: true, text: rotate ? 'New token made and the command copied. Tools set up with the old token stop working; add the server again.' : 'Copied. Paste it in a terminal to add the server to Claude Code.' })
+    } catch (e) {
+      setNote({ ok: false, text: errorMessage(e) })
+    }
+  }
+
+  return (
+    <Group
+      header="AI tools (MCP)"
+      boxClassName="bg-elevated"
+      footer="Lets Claude Code and other MCP clients on this PC list your scripts, link assets, plan and run pushes and post updates, with the same defaults and checks as the Push page. Only this PC can connect, and only with the token inside the copied command."
+    >
+      <Row>
+        <span className="min-w-0 flex-1">
+          <span className="block text-body">MCP server</span>
+          <span className={cn('block truncate font-mono text-caption', state?.error ? 'text-red' : 'text-label-2')}>
+            {state?.error ?? (state?.running ? state.url : 'Off')}
+          </span>
+        </span>
+        <Switch checked={config.mcp.enabled} onCheckedChange={(v) => set({ enabled: v })} label="MCP server" />
+      </Row>
+      <TextRow label="Port" value={String(config.mcp.port)} placeholder="47823" onSave={(v) => set({ port: Number(v) })} />
+      <Row>
+        <Button variant="tinted" size="sm" disabled={!config.mcp.enabled} onClick={() => copy(false)}>
+          Copy Claude Code command
+        </Button>
+        <Button variant="plain" size="sm" disabled={!config.mcp.enabled} onClick={() => copy(true)}>
+          New token
+        </Button>
+      </Row>
+      {note && (
+        <Row>
+          <span className={cn('min-w-0 flex-1 text-footnote break-words', note.ok ? 'text-accent' : 'text-red')}>{note.text}</span>
+        </Row>
+      )}
     </Group>
   )
 }
@@ -369,6 +428,8 @@ export default function SettingsButton({ config, onConfig, appUpdate, onShowUpda
                 </Row>
                 <PatternRows items={config.servers.keep} placeholder="Keep a file like config.lua or data/" addLabel="Add pattern" onSave={(keep) => run(() => window.api.setServerSettings({ keep }))} />
               </Group>
+
+              <AiTools config={config} onConfig={onConfig} />
 
               {appUpdate && <AppVersion state={appUpdate} onShowUpdate={onShowUpdate} />}
             </div>
