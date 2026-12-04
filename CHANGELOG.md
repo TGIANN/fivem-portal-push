@@ -2,6 +2,13 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.10.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.9.0...v1.10.0) (2026-12-04)
+
+
+### New Features
+
+* changelog in the git commit body, and no push from a repo behind its remote ([#12](https://github.com/TGIANN/fivem-portal-push/issues/12)) ([29a7b89](https://github.com/TGIANN/fivem-portal-push/commit/29a7b89e655e9cd59b4feb22c8593332f302f1f3))
+
 ## [1.9.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.8.0...v1.9.0) (2026-12-04)
 
 
