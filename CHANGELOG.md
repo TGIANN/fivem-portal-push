@@ -2,6 +2,13 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.10.1](https://github.com/TGIANN/fivem-portal-push/compare/v1.10.0...v1.10.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* a push saves the Discord tag for its own script, not as the default (the next script without a tag pinged the previous script's role) ([c8b6b76](https://github.com/TGIANN/fivem-portal-push/commit/c8b6b76daafa918388b4ce3e3bfe5aa2923b25d4))
+
 ## [1.10.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.9.0...v1.10.0) (2026-12-04)
 
 
