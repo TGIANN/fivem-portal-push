@@ -2,6 +2,20 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.9.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.8.0...v1.9.0) (2026-12-04)
+
+
+### New Features
+
+* MCP server so AI tools can list, plan and push scripts ([f16e5d4](https://github.com/TGIANN/fivem-portal-push/commit/f16e5d48d05a1219cb8e5aa020fdf857b8f3c9c8))
+* push many scripts in one run with --batch &lt;jobs.json&gt; ([bc6ad7a](https://github.com/TGIANN/fivem-portal-push/commit/bc6ad7a012a572e492dfaefcc868900a52579acc))
+
+
+### Bug Fixes
+
+* batch push follows each script's git commit and push setting ([8a58eb6](https://github.com/TGIANN/fivem-portal-push/commit/8a58eb680172ed614637e8511e90a71c82c12c69))
+* show why the portal refused a version ([3722572](https://github.com/TGIANN/fivem-portal-push/commit/3722572c7b9fbb2090322d5fd73a1495884ca3d5))
+
 ## [1.8.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.7.0...v1.8.0) (2026-12-03)
 
 
