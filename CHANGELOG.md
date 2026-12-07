@@ -2,6 +2,18 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.11.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.10.1...v1.11.0) (2026-12-07)
+
+
+### New Features
+
+* script tags - default In development and Discontinued, your own tags with colours, several per script, shown and filtered in the script list, Beta added by itself to beta versions; link_script takes tags over MCP ([a164199](https://github.com/TGIANN/fivem-portal-push/commit/a164199aa3c4b35dec2b6e31192d3417a6648a31))
+
+
+### Bug Fixes
+
+* the next version after a beta is the next beta (1.0.0-b11 -&gt; 1.0.0-b12), not a patch of the main version ([76168ea](https://github.com/TGIANN/fivem-portal-push/commit/76168ea97935a64fe1ff4522dc0f92614caaa557))
+
 ## [1.10.1](https://github.com/TGIANN/fivem-portal-push/compare/v1.10.0...v1.10.1) (2026-12-04)
 
 
