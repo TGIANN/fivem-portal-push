@@ -18,6 +18,8 @@ export interface LinkPatch {
   openSourceAssetId?: number | null
   tebexPackageId?: number | null
   roleId?: string | null
+  /** Tag names, replacing the script's saved tags. */
+  tags?: string[]
 }
 
 /** What the tools call. The app passes its own; tests pass fakes. */
@@ -46,7 +48,7 @@ const pushShape = {
     .string()
     .regex(/^\d+(\.\d+){1,3}(-(b|beta|rc)\d*)?$/i)
     .optional()
-    .describe('Version to upload. Default: the manifest version when it is newer than the portal, else the next patch (after a beta, its release). Give 1.2.3-b2 style versions yourself for a beta.'),
+    .describe('Version to upload. Default: the manifest version when it is newer than the portal, else the next patch (after a beta, the next beta). Give 1.2.3-b2 style versions yourself for a beta.'),
   notes: z.string().optional().describe('Update notes in Markdown (English). With notes the update post goes out to the targets switched on in Settings; without them nothing is posted.'),
   changelog: z.string().optional().describe('Portal changelog. Default: the files changed since the last push.'),
   create_asset: z.string().min(1).optional().describe('Name of a new portal asset, only for a script that has none linked or named like its folder.'),
@@ -144,7 +146,8 @@ export function createMcpServer(backend: McpBackend, version: string): McpServer
           .regex(/^(\d{5,25}|here|everyone)$/)
           .nullable()
           .optional()
-          .describe('Discord role tagged in update posts (role id, or here / everyone when Settings allows them); null tags nobody.')
+          .describe('Discord role tagged in update posts (role id, or here / everyone when Settings allows them); null tags nobody.'),
+        tags: z.array(z.string().min(1)).optional().describe('Tag names from the tag list, replacing the tags of the script ([] removes all). Beta is shown by itself for beta versions and is not set here.')
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
     },
@@ -154,7 +157,8 @@ export function createMcpServer(backend: McpBackend, version: string): McpServer
           assetId: a.asset_id,
           openSourceAssetId: a.open_source_asset_id,
           tebexPackageId: a.tebex_package_id,
-          roleId: a.role_id
+          roleId: a.role_id,
+          tags: a.tags
         })
       )
   )

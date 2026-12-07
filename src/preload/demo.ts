@@ -1,4 +1,5 @@
 import { cleanBuildDirs, defaultBuildDirs } from '../shared/buildDirs'
+import { cleanTags, defaultTags } from '../shared/tags'
 import type { AppConfig, AppUpdateState, BundleItem, BundleSpec, ChangedFile, ConflictChoice, DiscordRole, DownloadConflict, Downloadable, DownloadProgress, EncryptProgress, EncryptStepId, TebexPackage, IgnoreRule, PortalAssetDetail, PushProgress, PushRecord, PushStepId, ScriptChecks, ScriptInfo, ServerProgress, ServerScript, ServerState, ZipEntry, ZipTree } from '../shared/types'
 import type { Api } from './index'
 
@@ -36,6 +37,8 @@ const config: AppConfig = {
   zipIgnore: ['*.psd'],
   packages: {},
   roles: {},
+  tags: defaultTags,
+  scriptTags: { 'tgiann-arcade': ['development'] },
   secretAllow: {},
   buildDirs: defaultBuildDirs,
   update: { apiDefault: true, discordDefault: true, apiUrl: 'https://tgiann.com/api/updates', tebexToken: 'demo', discordMode: 'bot', discordChannel: '813192868906532905', roleId: '1133238864895550002', allowHere: true, allowEveryone: false, apiAnnounces: true },
@@ -328,6 +331,15 @@ export const demoApi: Api = {
     const name = path.split('\\').pop()!
     if (asset) config.openMappings[name] = asset
     else delete config.openMappings[name]
+    return { ...config }
+  },
+  saveTags: async (tags) => {
+    config.tags = cleanTags(tags)
+    return { ...config }
+  },
+  setScriptTags: async (path, ids) => {
+    const name = path.split('\\').pop()!
+    config.scriptTags = { ...config.scriptTags, [name]: ids }
     return { ...config }
   },
   rememberUpdate: async (path, patch) => {

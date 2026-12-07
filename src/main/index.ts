@@ -26,6 +26,7 @@ import { cancelServers, checkServers, linkServerScript, realServerDir, rearmServ
 import { getConfig, updateConfig } from './store'
 import { apiRoles, checkTarget, discordRoles, imageExtensions, postUpdate, tebexPackages, webhookPattern } from './updates'
 import { isBetaVersion, ownVersion, versionFormat } from '../shared/version'
+import { cleanTags } from '../shared/tags'
 import { log, logFile } from './log'
 import { mcpCommand, mcpState, syncMcp } from './mcp/service'
 import { mcpToken } from './secrets'
@@ -131,6 +132,25 @@ handle('settings:update', (patch: Partial<UpdateSettings>) =>
   })
 )
 handle('settings:buildDirs', (dirs: string[]) => updateConfig((cfg) => (cfg.buildDirs = cleanBuildDirs(dirs))))
+handle('tags:save', (tags: unknown) =>
+  updateConfig((cfg) => {
+    cfg.tags = cleanTags(tags)
+    const ids = new Set(cfg.tags.map((t) => t.id))
+    for (const [name, list] of Object.entries(cfg.scriptTags)) {
+      const kept = list.filter((id) => ids.has(id))
+      if (kept.length) cfg.scriptTags[name] = kept
+      else delete cfg.scriptTags[name]
+    }
+  })
+)
+handle('script:tags', (scriptPath: string, ids: string[]) => {
+  const name = basename(checkScript(scriptPath))
+  return updateConfig((cfg) => {
+    const kept = cfg.tags.filter((t) => Array.isArray(ids) && ids.includes(t.id)).map((t) => t.id)
+    if (kept.length) cfg.scriptTags[name] = kept
+    else delete cfg.scriptTags[name]
+  })
+})
 // Saved when it is picked, so the choice is there next time even without a push.
 handle('script:remember', (scriptPath: string, patch: { package?: TebexPackage; roleId?: string | null }) => {
   const name = basename(checkScript(scriptPath))

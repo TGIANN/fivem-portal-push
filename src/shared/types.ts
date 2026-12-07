@@ -265,6 +265,14 @@ export interface UpdatePost {
 
 export type UpdateTarget = 'api' | 'discord' | 'tebex'
 
+/** A label the user puts on scripts (In development, Discontinued...). */
+export interface ScriptTag {
+  id: string
+  name: string
+  /** #rrggbb */
+  color: string
+}
+
 export interface AppConfig {
   roots: string[]
   mappings: Record<string, AssetMapping>
@@ -277,6 +285,10 @@ export interface AppConfig {
   packages: Record<string, TebexPackage>
   /** The tag picked for each script. null means "No tag"; a script without an entry starts with update.roleId. */
   roles: Record<string, string | null>
+  /** The user's tag list, in the order it is shown. */
+  tags: ScriptTag[]
+  /** Tag ids per script name. */
+  scriptTags: Record<string, string[]>
   /** Findings of the secret check the user marked as fine, per script. */
   secretAllow: Record<string, string[]>
   /** Folders that show as one line in the changelog, relative to the script. */

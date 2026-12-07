@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { join } from 'path'
 import { defaultBuildDirs } from '../shared/buildDirs'
+import { cleanTags, defaultTags } from '../shared/tags'
 import type { AppConfig } from '../shared/types'
 import { readJsonFile, writeJsonFile } from './jsonFile'
 import { secretFlags } from './secrets'
@@ -17,6 +18,8 @@ const defaults: AppConfig = {
   zipIgnore: [],
   packages: {},
   roles: {},
+  tags: defaultTags,
+  scriptTags: {},
   secretAllow: {},
   buildDirs: defaultBuildDirs,
   update: { apiDefault: false, discordDefault: false, apiUrl: '', tebexToken: '', discordMode: 'webhook', discordChannel: '', roleId: null, allowHere: false, allowEveryone: false, apiAnnounces: false },
@@ -31,7 +34,7 @@ const defaults: AppConfig = {
 let config: AppConfig = defaults
 
 const saved = readJsonFile<Partial<AppConfig>>(file)
-if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers }, mcp: { ...defaults.mcp, ...saved.mcp } }
+if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers }, mcp: { ...defaults.mcp, ...saved.mcp }, tags: saved.tags ? cleanTags(saved.tags) : defaultTags }
 
 export function getConfig(): AppConfig {
   config.secrets = secretFlags()

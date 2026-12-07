@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import { basename, isAbsolute } from 'path'
 import type { AssetMapping, PushProgress } from '../../shared/types'
 import { isBetaVersion, versionFormat } from '../../shared/version'
+import { betaTag } from '../../shared/tags'
 import { busy, checkScript } from '../busy'
 import { runChecks } from '../checks'
 import { scriptHistory } from '../history'
@@ -48,7 +49,9 @@ function links(name: string): Record<string, unknown> {
     role: cfg.roles[name] === undefined ? { default: cfg.update.roleId } : cfg.roles[name],
     /** Commit and push to GitHub after an upload. */
     gitPush: cfg.git[name] ?? cfg.gitDefault,
-    lastPush: cfg.lastPush[name] ?? null
+    lastPush: cfg.lastPush[name] ?? null,
+    /** Saved tags; Beta is added in listScripts from the version. */
+    tags: cfg.tags.filter((t) => cfg.scriptTags[name]?.includes(t.id)).map((t) => t.name)
   }
 }
 
@@ -115,7 +118,10 @@ export function appBackend(onChange: () => void): McpBackend {
   return {
     async listScripts() {
       const scripts = await scanScripts(getConfig().roots)
-      return scripts.map((s) => ({ name: s.name, path: s.path, version: s.version, repo: s.gitRoot ? (s.dirty ? 'uncommitted changes' : 'clean') : 'not in git', ...links(s.name) }))
+      return scripts.map((s) => {
+        const l = links(s.name)
+        return { name: s.name, path: s.path, version: s.version, repo: s.gitRoot ? (s.dirty ? 'uncommitted changes' : 'clean') : 'not in git', ...l, tags: s.version && isBetaVersion(s.version) ? [betaTag.name, ...(l.tags as string[])] : l.tags }
+      })
     },
 
     async scriptDetails(script) {
@@ -169,6 +175,13 @@ export function appBackend(onChange: () => void): McpBackend {
       const escrowId = asset === undefined ? (await findAsset(name))?.mapping.assetId : asset?.assetId
       const openId = open === undefined ? getConfig().openMappings[name]?.assetId : open?.assetId
       if (escrowId !== undefined && escrowId === openId) throw new Error('The open source copy needs its own asset, not the escrow one.')
+      let tagIds: string[] | undefined
+      if (patch.tags) {
+        const all = getConfig().tags
+        const unknown = patch.tags.filter((n) => !all.some((t) => t.name.toLowerCase() === n.toLowerCase()))
+        if (unknown.length) throw new Error(`No tag named ${unknown.join(', ')}. Tags: ${all.map((t) => t.name).join(', ')}.`)
+        tagIds = all.filter((t) => patch.tags!.some((n) => n.toLowerCase() === t.name.toLowerCase())).map((t) => t.id)
+      }
       let pkg = undefined
       if (patch.tebexPackageId) {
         pkg = (await tebexPackages(true)).find((p) => p.id === patch.tebexPackageId)
@@ -182,6 +195,10 @@ export function appBackend(onChange: () => void): McpBackend {
         if (pkg) cfg.packages[name] = pkg
         else if (patch.tebexPackageId === null) delete cfg.packages[name]
         if (patch.roleId !== undefined) cfg.roles[name] = patch.roleId
+        if (tagIds) {
+          if (tagIds.length) cfg.scriptTags[name] = tagIds
+          else delete cfg.scriptTags[name]
+        }
       })
       log('mcp', `link ${name} ${JSON.stringify(patch)}`)
       onChange()

@@ -19,6 +19,7 @@ import { Button } from './ui/button'
 import { CopyButton } from './ui/copy-button'
 import { Group, Row, Tag } from './ui/group'
 import { Switch } from './ui/switch'
+import { ScriptTagPicker } from './Tags'
 
 interface Props {
   script: ScriptInfo
@@ -258,6 +259,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
             <button onClick={() => window.api.openPath(script.path)} className="mt-1 max-w-full cursor-pointer truncate text-left text-footnote text-label-2 hover:text-label" title="Open folder">
               {script.path}
             </button>
+            <ScriptTagPicker script={script} config={config} onConfig={onConfig} />
           </div>
 
           {steps && (

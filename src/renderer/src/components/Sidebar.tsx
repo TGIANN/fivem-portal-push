@@ -8,6 +8,7 @@ import { compareVersions } from '../../../shared/version'
 import { cn } from '@/lib'
 import FoldersButton from './FoldersButton'
 import SortButton, { type SortKey } from './SortButton'
+import { TagPill, TagsButton, tagsOf } from './Tags'
 import { Button } from './ui/button'
 import { Segmented } from './ui/segmented'
 import { Tooltip } from './ui/tooltip'
@@ -30,6 +31,7 @@ export default function Sidebar({ config, scripts, scanning, selected, onSelect,
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useLocalStorageState<SortKey>('sidebar-sort', { defaultValue: 'name' })
   const [changedFirst, setChangedFirst] = useLocalStorageState('sidebar-changed-first', { defaultValue: true })
+  const [tagFilter, setTagFilter] = useLocalStorageState<string[]>('sidebar-tags', { defaultValue: [] })
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const filtered = useMemo(() => {
@@ -47,10 +49,11 @@ export default function Sidebar({ config, scripts, scanning, selected, onSelect,
       .filter(
         (s) =>
           (!q || s.name.toLowerCase().includes(q)) &&
-          (filter === 'all' || (filter === 'changed' ? s.dirty : Boolean(config?.mappings[s.name])))
+          (filter === 'all' || (filter === 'changed' ? s.dirty : Boolean(config?.mappings[s.name]))) &&
+          (tagFilter.length === 0 || tagsOf(config, s).some((t) => tagFilter.includes(t.id)))
       )
       .sort((a, b) => (changedFirst ? Number(b.dirty) - Number(a.dirty) : 0) || byKey(a, b) || a.name.localeCompare(b.name))
-  }, [scripts, query, filter, config, sort, changedFirst])
+  }, [scripts, query, filter, config, sort, changedFirst, tagFilter])
 
   const virtualizer = useVirtualizer({
     count: filtered.length,
@@ -69,6 +72,7 @@ export default function Sidebar({ config, scripts, scanning, selected, onSelect,
           <Tooltip content="Rescan folders">
             <Button variant="plain" size="icon" icon={faRotate} aria-label="Rescan folders" onClick={onRescan} className={scanning ? '[&_svg]:animate-spin' : ''} />
           </Tooltip>
+          <TagsButton config={config} filter={tagFilter} onFilter={setTagFilter} onConfig={onConfig} />
           <SortButton sort={sort} changedFirst={changedFirst} onSort={setSort} onChangedFirst={setChangedFirst} />
           <FoldersButton roots={config?.roots ?? []} onAdd={onAddRoot} onConfig={onConfig} />        </div>
       </div>
@@ -105,15 +109,16 @@ export default function Sidebar({ config, scripts, scanning, selected, onSelect,
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
             <p className="text-footnote text-label-2">
-              {query ? `No scripts match "${query}"` : filter !== 'all' ? 'Nothing here with this filter' : 'No scripts in these folders yet'}
+              {query ? `No scripts match "${query}"` : filter !== 'all' || tagFilter.length ? 'Nothing here with this filter' : 'No scripts in these folders yet'}
             </p>
-            {(query || filter !== 'all') && (
+            {(query || filter !== 'all' || tagFilter.length > 0) && (
               <Button
                 variant="plain"
                 size="sm"
                 onClick={() => {
                   setQuery('')
                   setFilter('all')
+                  setTagFilter([])
                 }}
               >
                 Clear filters
@@ -126,6 +131,7 @@ export default function Sidebar({ config, scripts, scanning, selected, onSelect,
               const s = filtered[item.index]
               const mapped = config?.mappings[s.name]
               const active = selected === s.path
+              const tags = tagsOf(config, s)
               return (
                 <button
                   key={item.key}
@@ -138,7 +144,12 @@ export default function Sidebar({ config, scripts, scanning, selected, onSelect,
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate leading-[1.3] font-medium">{s.name}</span>
-                    <span className="block truncate text-caption text-label-2">{mapped ? mapped.assetName : 'Not linked yet'}</span>
+                    <span className="flex min-w-0 items-center gap-1 text-caption text-label-2">
+                      {tags.map((t) => (
+                        <TagPill key={t.id} tag={t} small />
+                      ))}
+                      <span className="truncate">{mapped ? mapped.assetName : 'Not linked yet'}</span>
+                    </span>
                   </span>
                   {s.dirty && (
                     <Tooltip content="Has uncommitted changes">
