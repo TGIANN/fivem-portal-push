@@ -22,7 +22,12 @@ describe('suggestVersion', () => {
     expect(suggestVersion('1.0.0', [])).toBe('1.0.0')
   })
 
-  it('offers the release after a beta, as the Push page does', () => {
-    expect(suggestVersion('3.0.0-b2', ['3.0.0-b2'])).toBe('3.0.0')
+  it('offers the next beta after a beta', () => {
+    expect(suggestVersion('3.0.0-b2', ['3.0.0-b2'])).toBe('3.0.0-b3')
+    expect(suggestVersion('1.0.0-b11', ['1.0.0-b10', '1.0.0-b11'])).toBe('1.0.0-b12')
+  })
+
+  it('keeps a newer beta from the manifest', () => {
+    expect(suggestVersion('1.0.0-b12', ['1.0.0-b11'])).toBe('1.0.0-b12')
   })
 })
