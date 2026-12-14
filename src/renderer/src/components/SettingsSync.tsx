@@ -6,7 +6,7 @@ import { CopyButton } from './ui/copy-button'
 import { Group, Row } from './ui/group'
 
 const footer =
-  'Your settings are kept in a secret gist on your own GitHub account, and every PC signed in to it stays in step: links, packages, tags, zip rules, update and server settings and folders. Keys, tokens and webhooks stay on each PC. A secret gist is hidden from search, but anyone with its link can open it. The first sync on a PC takes the settings already on GitHub; the old ones are kept in config.before-sync.json.'
+  'Your settings are kept in a secret gist on your own GitHub account, and every PC signed in to it stays in step: links, packages, tags, zip rules, update and server settings and folders. Keys, tokens, webhooks, the update API address and the MCP server stay on each PC. A secret gist is hidden from search, but anyone with its link can open it. The first sync on a PC keeps what you set up there and takes the rest from GitHub; the settings from before are kept in config.before-sync.json.'
 
 export default function SettingsSync() {
   const [state, setState] = useState<SyncState | null>(null)

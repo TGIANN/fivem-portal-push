@@ -1,6 +1,8 @@
 import { app } from 'electron'
+import { existsSync } from 'fs'
 import { join } from 'path'
 import { defaultBuildDirs } from '../shared/buildDirs'
+import type { SyncedSettings } from '../shared/sync'
 import { cleanTags, defaultTags } from '../shared/tags'
 import type { AppConfig } from '../shared/types'
 import { readJsonFile, writeJsonFile } from './jsonFile'
@@ -65,10 +67,20 @@ function save(): void {
   writeJsonFile(file, saved)
 }
 
-/** Replaces every setting with the synced ones; the first time, the file before it is kept next to it. */
-export function applySynced(settings: Partial<AppConfig>, keepBackup: boolean): AppConfig {
-  if (keepBackup) writeJsonFile(`${file.replace(/\.json$/, '')}.before-sync.json`, (({ secrets: _, ...rest }) => rest)(config))
-  config = complete(settings)
+/** A fresh install's settings. */
+export function defaultConfig(): AppConfig {
+  return complete({})
+}
+
+/**
+ * Replaces the synced settings with the merged ones; what stays on this PC (the MCP server, the update API
+ * address) is kept. `keepBackup`: the file before is copied next to it once, before the first sync changes it.
+ */
+export function applySynced(settings: SyncedSettings, keepBackup: boolean): AppConfig {
+  const backup = `${file.replace(/\.json$/, '')}.before-sync.json`
+  if (keepBackup && !existsSync(backup)) writeJsonFile(backup, (({ secrets: _, ...rest }) => rest)(config))
+  const own = structuredClone(settings)
+  config = complete({ ...own, mcp: config.mcp, update: { ...own.update, apiUrl: config.update.apiUrl } })
   save()
   return getConfig()
 }

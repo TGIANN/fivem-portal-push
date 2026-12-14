@@ -22,7 +22,7 @@ import { push, pushOpenOnly } from './push'
 import { takeScreenshots } from './screenshots'
 import { scanScripts } from './scripts'
 import { setSecret } from './secrets'
-import { cancelServers, checkServers, linkServerScript, realServerDir, rearmServers, rescanServers, serverBusy, serverDirProblem, serverState, startServers, updateServers, workDir } from './servers'
+import { cancelServers, checkServers, linkServerScript, realServerDir, rearmServers, rescanServers, serverBusy, serverDirProblem, serverIntervals, serverState, startServers, updateServers, workDir } from './servers'
 import { getConfig, updateConfig } from './store'
 import { apiRoles, checkTarget, discordRoles, imageExtensions, postUpdate, tebexPackages, webhookPattern } from './updates'
 import { isBetaVersion, ownVersion, versionFormat } from '../shared/version'
@@ -449,7 +449,6 @@ handle('encrypt:cancel', () => {
 // ---------- Server updates ----------
 
 const serversRunning = 'Server scripts are being checked or updated. Wait for it to finish, or cancel it on the Server page.'
-const intervals = [15, 30, 60, 180, 360]
 
 handle('servers:get', () => serverState())
 handle('servers:addDir', async () => {
@@ -497,7 +496,7 @@ handle('servers:settings', (patch: Partial<Pick<ServerSettings, 'auto' | 'interv
   const cfg = updateConfig((c) => {
     if (typeof patch.auto === 'boolean') c.servers.auto = patch.auto
     if (typeof patch.backup === 'boolean') c.servers.backup = patch.backup
-    if (intervals.includes(patch.interval as number)) c.servers.interval = patch.interval as number
+    if (serverIntervals.includes(patch.interval as number)) c.servers.interval = patch.interval as number
     if (Array.isArray(patch.keep)) c.servers.keep = [...new Set(patch.keep.map((p) => String(p).trim().replace(/\\/g, '/')).filter(Boolean))].slice(0, 50)
   })
   // Turning auto on checks in a few seconds; any other change keeps the plan.
@@ -639,7 +638,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
       win.webContents.once('did-finish-load', () => {
         openScript(scriptArg(process.argv))
         void syncMcp(configChanged)
-        startSync((state) => win?.webContents.send('sync:state', state), syncedIn)
+        startSync((state) => win?.webContents.send('sync:state', state), syncedIn, () => busy.pushing || busy.downloading || serverBusy())
         startAppUpdates((state) => win?.webContents.send('appUpdate:state', state))
         startServers(
           (state) => win?.webContents.send('servers:state', state),

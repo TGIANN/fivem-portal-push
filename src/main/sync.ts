@@ -5,11 +5,13 @@ import type { AppConfig, SyncState } from '../shared/types'
 import { readJsonFile, writeJsonFile } from './jsonFile'
 import { log } from './log'
 import { getSecret, setSecret } from './secrets'
-import { applySynced, getConfig, onConfigSaved } from './store'
+import { applySynced, defaultConfig, getConfig, onConfigSaved } from './store'
+import { cleanSynced } from './syncCheck'
 
 // Settings Sync: the settings live in a secret gist of the user's own GitHub account, found by its file name.
 // Each PC keeps the copy it last synced (base), so a sync is a three-way merge: what changed here goes up,
-// what changed elsewhere comes down. Secrets stay in secrets.json and never sync.
+// what changed elsewhere comes down. Secrets stay in secrets.json and never sync. Signing out keeps the base,
+// so the same account signing in again goes on merging instead of starting over.
 
 const stateFile = join(app.getPath('userData'), 'sync.json')
 
@@ -22,7 +24,9 @@ interface SavedSync {
 }
 
 let saved: SavedSync | null = readJsonFile<SavedSync>(stateFile)
-let state: SyncState = { signedIn: Boolean(saved && getSecret('githubToken')), login: saved?.login ?? null, lastSync: saved?.lastSync ?? null, syncing: false, error: null, pending: null }
+if (!saved?.login) saved = null
+// signedIn is read in startSync: safeStorage can not decrypt the token before the app is ready.
+let state: SyncState = { signedIn: false, login: saved?.login ?? null, lastSync: saved?.lastSync ?? null, syncing: false, error: null, pending: null }
 let onState: (s: SyncState) => void = () => undefined
 let onApplied: (c: AppConfig) => void = () => undefined
 
@@ -90,27 +94,39 @@ interface GistFile {
 }
 interface Gist {
   id: string
+  created_at: string
   files: Record<string, GistFile | null>
+  /** Newest first. */
+  history?: { version: string }[]
 }
 
+/** The settings gist; the oldest one when two PCs each made one. */
 async function findGist(): Promise<string | null> {
+  const hits: Gist[] = []
   for (let page = 1; page <= 30; page++) {
     const gists = await github<Gist[]>(`/gists?per_page=100&page=${page}`)
-    const hit = gists.find((g) => syncFileName in g.files)
-    if (hit) return hit.id
-    if (gists.length < 100) return null
+    hits.push(...gists.filter((g) => syncFileName in g.files))
+    if (gists.length < 100) break
   }
-  return null
+  hits.sort((a, b) => a.created_at.localeCompare(b.created_at))
+  return hits[0]?.id ?? null
 }
 
-async function readGist(id: string): Promise<SyncFile | null> {
-  const gist = await github<Gist>(`/gists/${id}`)
+interface Remote {
+  settings: unknown
+  /** The gist revision it was read from. */
+  version: string | null
+}
+
+/** The settings in the gist, at its latest revision or at `version`. */
+async function readGist(id: string, version?: string): Promise<Remote | null> {
+  const gist = await github<Gist>(version ? `/gists/${id}/${version}` : `/gists/${id}`)
   const file = gist.files[syncFileName]
   if (!file) return null
   const text = file.truncated && file.raw_url ? await (await fetch(file.raw_url, { signal: AbortSignal.timeout(30_000) })).text() : (file.content ?? '')
   const parsed = JSON.parse(text) as SyncFile
   if (parsed.format !== 1 || typeof parsed.settings !== 'object' || parsed.settings === null) throw new Error('The settings on GitHub were saved by a newer version of the app. Update it first.')
-  return parsed
+  return { settings: parsed.settings, version: version ?? gist.history?.[0]?.version ?? null }
 }
 
 function fileBody(settings: SyncedSettings): string {
@@ -118,14 +134,13 @@ function fileBody(settings: SyncedSettings): string {
   return JSON.stringify(body, null, 2)
 }
 
-async function writeGist(id: string | null, settings: SyncedSettings): Promise<string> {
+/** Writes the settings: the new revision, and the one it replaced (null for a new gist). */
+async function writeGist(id: string | null, settings: SyncedSettings): Promise<{ id: string; version: string | null; before: string | null }> {
   const files = { [syncFileName]: { content: fileBody(settings) } }
-  if (id) {
-    await github<Gist>(`/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files }) })
-    return id
-  }
-  const gist = await github<Gist>('/gists', { method: 'POST', body: JSON.stringify({ public: false, description: 'FiveM Portal Push settings', files }) })
-  return gist.id
+  const gist = id
+    ? await github<Gist>(`/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files }) })
+    : await github<Gist>('/gists', { method: 'POST', body: JSON.stringify({ public: false, description: 'FiveM Portal Push settings', files }) })
+  return { id: gist.id, version: gist.history?.[0]?.version ?? null, before: gist.history?.[1]?.version ?? null }
 }
 
 // ---------- Sign in ----------
@@ -177,18 +192,23 @@ export function cancelLogin(): void {
   setState({ pending: null })
 }
 
+/** Changes when the account signs in or out, so a sync that started before stops. */
+let generation = 0
+
 async function signedIn(): Promise<void> {
   const user = await github<{ login: string }>('/user')
-  store({ login: user.login, gistId: null, base: null, lastSync: null })
-  setState({ signedIn: true, login: user.login, pending: null, error: null })
+  generation++
+  // The same account again goes on from its last sync; another account starts over.
+  if (saved?.login !== user.login) store({ login: user.login, gistId: null, base: null, lastSync: null })
+  setState({ signedIn: true, login: user.login, lastSync: saved?.lastSync ?? null, pending: null, error: null })
   await syncNow()
 }
 
 export function signOut(): void {
   loginRun++
+  generation++
   setSecret('githubToken', null)
-  store(null)
-  setState({ signedIn: false, login: null, lastSync: null, pending: null, error: null })
+  setState({ signedIn: false, login: null, lastSync: null, pending: null, error: null, syncing: false })
 }
 
 // ---------- Sync ----------
@@ -213,35 +233,63 @@ export function syncNow(): Promise<void> {
   return running
 }
 
+let isBusy: () => boolean = () => false
+let busyRetry: NodeJS.Timeout | null = null
+
 async function syncOnce(): Promise<void> {
-  if (!saved || !getSecret('githubToken')) return
+  if (!state.signedIn || !saved) return
+  // Settings do not change under a push, an encryption or a server update: try again when it is over.
+  if (isBusy()) {
+    if (!busyRetry) busyRetry = setTimeout(() => ((busyRetry = null), void syncNow()), 30_000)
+    return
+  }
+  const run = generation
+  const live = (): boolean => run === generation && saved !== null
   setState({ syncing: true, error: null })
   try {
-    const gistId = saved.gistId ?? (await findGist())
+    let gistId = saved.gistId ?? (await findGist())
     const remote = gistId ? await readGist(gistId) : null
+    if (!live()) return
     const local = pickSynced(getConfig())
-    // On a PC's first sync the settings already on GitHub win; this PC's file is kept as config.before-sync.json.
+    // A PC's first sync merges against a fresh install's settings: what this PC never changed takes GitHub's,
+    // and where both changed a value, GitHub's wins. The file before is kept as config.before-sync.json.
     const first = saved.base === null
-    const base = first ? local : saved.base
-    const merged = (remote ? merge3(base, local, remote.settings) : local) as SyncedSettings
+    const base = first ? pickSynced(defaultConfig()) : saved.base!
+    let merged = remote ? cleanSynced(merge3(base, local, remote.settings, first ? 'remote' : 'local'), local) : local
 
-    // Signed out while GitHub answered: nothing more to do.
-    if (!saved) return
+    // Another PC may write between the read and the write: the revision the write replaced shows it, and that
+    // PC's change is merged in and written again.
+    let read = remote
+    let head: unknown = remote?.settings
+    for (let tries = 0; head === undefined || !sameJson(merged, head); tries++) {
+      const written = await writeGist(gistId, merged)
+      if (!live()) return
+      gistId = written.id
+      head = merged
+      if (!read?.version || !written.before || written.before === read.version || tries === 2) break
+      const theirs = await readGist(gistId, written.before)
+      if (!live()) return
+      if (!theirs) break
+      merged = cleanSynced(merge3(read.settings, merged, theirs.settings), merged)
+      read = { settings: head, version: written.version }
+    }
     if (!sameJson(merged, local)) onApplied(applySynced(merged, first))
-    const id = !remote || !sameJson(merged, remote.settings) ? await writeGist(gistId, merged) : gistId!
-    if (!saved) return
     const lastSync = new Date().toISOString()
-    store({ ...saved, gistId: id, base: merged, lastSync })
-    setState({ syncing: false, lastSync })
+    store({ ...saved!, gistId, base: structuredClone(merged), lastSync })
+    setState({ lastSync })
   } catch (e) {
+    if (!live()) return
     const message = e instanceof Error ? e.message : String(e)
     log('sync', message)
-    if (e instanceof GitHubError && e.status === 404 && saved?.gistId) store({ ...saved, gistId: null, base: null })
+    // The gist is gone: the next sync makes a new one from this PC's settings.
+    if (e instanceof GitHubError && e.status === 404 && saved?.gistId) store({ ...saved, gistId: null })
     if (e instanceof GitHubError && e.status === 401) {
       setSecret('githubToken', null)
       setState({ signedIn: false })
     }
-    setState({ syncing: false, error: message })
+    setState({ error: message })
+  } finally {
+    if (run === generation) setState({ syncing: false })
   }
 }
 
@@ -250,9 +298,11 @@ const pullEvery = 10 * 60_000
 let pushTimer: NodeJS.Timeout | null = null
 
 /** Syncs at start, every ten minutes, and a few seconds after each saved change. */
-export function startSync(stateChanged: (s: SyncState) => void, applied: (c: AppConfig) => void): void {
+export function startSync(stateChanged: (s: SyncState) => void, applied: (c: AppConfig) => void, busy: () => boolean): void {
   onState = stateChanged
   onApplied = applied
+  isBusy = busy
+  setState({ signedIn: Boolean(saved && getSecret('githubToken')) })
   onConfigSaved(() => {
     if (!state.signedIn) return
     if (pushTimer) clearTimeout(pushTimer)

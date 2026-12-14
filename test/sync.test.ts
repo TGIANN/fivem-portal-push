@@ -12,9 +12,23 @@ describe('merge3', () => {
     expect(merge3(base, { mappings: { one: 1, two: 2 } }, { mappings: { one: 1, three: 3 } })).toEqual({ mappings: { one: 1, two: 2, three: 3 } })
   })
 
-  it('keeps this PC on a real conflict, and lists whole', () => {
+  it('keeps this PC on a real conflict, or GitHub when asked', () => {
     expect(merge3({ a: 1 }, { a: 2 }, { a: 3 })).toEqual({ a: 2 })
-    expect(merge3({ roots: ['x'] }, { roots: ['x', 'y'] }, { roots: ['z'] })).toEqual({ roots: ['x', 'y'] })
+    expect(merge3({ a: 1 }, { a: 2 }, { a: 3 }, 'remote')).toEqual({ a: 3 })
+  })
+
+  it('merges lists of text item by item', () => {
+    expect(merge3({ roots: ['x'] }, { roots: ['x', 'y'] }, { roots: ['z'] })).toEqual({ roots: ['y', 'z'] })
+    expect(merge3(['a', 'b'], ['a', 'b', 'c'], ['b', 'd'])).toEqual(['b', 'c', 'd'])
+  })
+
+  it('merges lists of items with an id by id', () => {
+    const job = (id: string, target: string) => ({ id, target, lastRun: null })
+    const base = [job('1', 'a')]
+    // One PC added a job while the other changed the first one: both stay.
+    expect(merge3(base, [job('1', 'a'), job('2', 'b')], [job('1', 'changed')])).toEqual([job('1', 'changed'), job('2', 'b')])
+    // A job removed on one side and left alone on the other is gone.
+    expect(merge3(base, [], [job('1', 'a'), job('3', 'c')])).toEqual([job('3', 'c')])
   })
 
   it('removes a key one side removed and the other left alone', () => {

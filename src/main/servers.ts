@@ -103,12 +103,23 @@ function real(path: string): string {
 /** Old folders and downloads go beside the server folder, where FXServer never looks for resources, on the same drive so a move is a rename. */
 export const workDir = (server: string): string => `${server}.portal-push`
 
+/** Minutes the automatic check can wait between runs. */
+export const serverIntervals = [15, 30, 60, 180, 360]
+
+/** A folder the app must never fill or empty: a whole drive, the user's home or one of its standard folders. */
+export function keptFolderProblem(dir: string): string | null {
+  const d = real(dir)
+  if (parse(d).root === d) return 'A whole drive can not be used here.'
+  for (const kept of [homedir(), app.getPath('userData'), app.getPath('desktop'), app.getPath('documents'), app.getPath('downloads')]) {
+    if (real(kept) === d) return `${d} can not be used here. Pick a folder inside it.`
+  }
+  return null
+}
+
 export function serverDirProblem(dir: string, existing: string[]): string | null {
   const d = real(dir)
   if (parse(d).root === d) return 'A whole drive can not be a server folder.'
-  for (const kept of [homedir(), app.getPath('userData'), app.getPath('desktop'), app.getPath('documents'), app.getPath('downloads')]) {
-    if (real(kept) === d) return `${d} can not be a server folder. Pick the folder that holds your resources.`
-  }
+  if (keptFolderProblem(d)) return `${d} can not be a server folder. Pick the folder that holds your resources.`
   if (existsSync(join(d, 'fxmanifest.lua'))) return `${basename(d)} is a single resource. Pick the folder that holds your resources.`
   const overlap = existing.find((e) => isInside(e, d) || isInside(d, e))
   if (overlap) return `${d} overlaps ${overlap}, which is already on the list.`

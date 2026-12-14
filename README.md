@@ -393,10 +393,11 @@ Nothing is sent anywhere except to `portal-api.cfx.re`, `portal.cfx.re`, `forum.
 
 **Settings → Settings Sync → Sign in with GitHub** shows a code and opens GitHub; type the code there and allow the app. The app asks for the `gist` permission only, and keeps your settings in a secret gist on your own account (`fivem-portal-push-settings.json`). Sign in with the same account on another PC and both use the same settings.
 
-- Everything in `config.json` syncs, folders included: asset and open source links, Tebex packages and tags, script tags, zip rules for all scripts, update, Discord, server and MCP settings. Rules for one script travel in its `.portalignore` with git.
-- Keys, tokens and webhook URLs never sync: set them on each PC. Push history stays on each PC too.
-- The app syncs when it starts, a few seconds after you change a setting, every ten minutes, and on **Sync now**. A setting changed on one PC only takes that change; settings changed on both since the last sync keep this PC's value; links for different scripts merge.
-- The first sync on a PC takes the settings already on GitHub, and keeps the old file as `config.before-sync.json`. With no gist yet, it makes one from this PC's settings.
+- Everything in `config.json` syncs, folders included: asset and open source links, Tebex packages and the Tebex public key, tags, script tags, zip rules for all scripts, update, Discord and server settings. Rules for one script travel in its `.portalignore` with git.
+- Saved keys, tokens and webhook URLs never sync, and neither do the update API address (it goes with the API key) and the MCP server switch: set them on each PC. Push history stays on each PC too.
+- The app syncs when it starts, a few seconds after you change a setting, every ten minutes, and on **Sync now**; while a push, an encryption or a server update runs it waits. A setting changed on one PC only takes that change; settings changed on both since the last sync keep this PC's value; links for different scripts merge, and so do folder lists, zip rules, tags and encryption jobs, item by item.
+- The first sync on a PC keeps what you set up there and takes everything else from GitHub; where both changed the same setting, GitHub's wins. The file from before is kept once as `config.before-sync.json`. With no gist yet, it makes one from this PC's settings. Signing in again with the same account goes on from the last sync.
+- Settings from GitHub pass the same checks as the ones you save in the window: a value the app would refuse, or a whole drive or your home folder as a server, download or encryption folder, keeps this PC's value.
 - A secret gist does not show on your profile or in search, but anyone with its link can open it. **Sign out** stops syncing and forgets the token; the gist stays on GitHub, where you can delete it.
 
 ## Development
