@@ -550,5 +550,11 @@ export const demoApi: Api = {
     return { running: config.mcp.enabled, url: `http://127.0.0.1:${config.mcp.port}/mcp`, error: null }
   },
   copyMcpCommand: async () => undefined,
-  rotateMcpToken: async () => undefined
+  rotateMcpToken: async () => undefined,
+  syncState: async () => ({ signedIn: false, login: null, lastSync: null, syncing: false, error: null, pending: null }),
+  syncLogin: async () => undefined,
+  syncCancelLogin: async () => undefined,
+  syncNow: async () => undefined,
+  syncSignOut: async () => undefined,
+  onSyncState: () => () => undefined
 }

@@ -115,6 +115,7 @@ The bar on the left has four pages: **Push** uploads one script at a time, **Esc
 
 - **AI tools (MCP).** A local MCP server lets Claude Code and other AI tools list your scripts, link assets, plan and run pushes, post updates and upgrade versions for GTA V Enhanced, with the same defaults and checks as the Push page. See [AI tools (MCP)](#ai-tools-mcp).
 - **Batch push.** Push a list of scripts from the command line with the Push page defaults. See [Batch push](#batch-push).
+- **Settings Sync.** Sign in with GitHub and every PC you use gets the same settings, kept in a secret gist on your own account. Keys and tokens stay on each PC. See [Settings Sync](#settings-sync).
 - **Updates itself.** The installed app finds new releases on GitHub, shows the notes and installs them. The portable exe links to the download page.
 - **Log in with the browser you already use.** No passwords and no copied cookies. See [Logging in](#logging-in).
 - **Clear errors.** Every step shows its own status, and everything goes to a log file you can open from the app.
@@ -375,7 +376,9 @@ The **Server** page keeps the scripts you bought up to date in your server. Add 
 | What | Where |
 | --- | --- |
 | Settings, asset links, rules for all scripts, Tebex package links, folder pairs, the download folder, MCP server switch and port | `%APPDATA%/fivem-portal-push/config.json` |
-| API key, Discord bot token and webhook URL, MCP token, encrypted with Windows DPAPI | `%APPDATA%/fivem-portal-push/secrets.json` |
+| API key, Discord bot token and webhook URL, MCP token, GitHub token, encrypted with Windows DPAPI | `%APPDATA%/fivem-portal-push/secrets.json` |
+| Settings Sync: the GitHub account and the settings as last synced (the GitHub token is in `secrets.json`) | `%APPDATA%/fivem-portal-push/sync.json` |
+| Your settings from before the first sync on this PC | `%APPDATA%/fivem-portal-push/config.before-sync.json` |
 | Push history | `%APPDATA%/fivem-portal-push/history.json` |
 | Granted assets and their versions from the last server check, what the app installed where | `%APPDATA%/fivem-portal-push/server-updates.json` |
 | Backups of replaced script folders, downloads in progress | `<server folder>.portal-push` beside each server folder |
@@ -384,7 +387,17 @@ The **Server** page keeps the scripts you bought up to date in your server. Add 
 | Zip rules for one script | `<resource>/.portalignore` |
 | Extra content for one script | `<resource>/.portalbundle` |
 
-Nothing is sent anywhere except to `portal-api.cfx.re`, `portal.cfx.re`, `forum.cfx.re`, your own git remote and, only when you set them up, your update API, `discord.com` and `headless.tebex.io`. During login the app listens on `127.0.0.1:47821` for a few minutes so the extension can hand over the code; with the MCP server switched on it also listens on `127.0.0.1:47823`. The log contains request paths and status codes, never cookie values or tokens.
+Nothing is sent anywhere except to `portal-api.cfx.re`, `portal.cfx.re`, `forum.cfx.re`, your own git remote and, only when you set them up, your update API, `discord.com` and `headless.tebex.io`, and with Settings Sync on, `github.com` and `api.github.com`. During login the app listens on `127.0.0.1:47821` for a few minutes so the extension can hand over the code; with the MCP server switched on it also listens on `127.0.0.1:47823`. The log contains request paths and status codes, never cookie values or tokens.
+
+## Settings Sync
+
+**Settings → Settings Sync → Sign in with GitHub** shows a code and opens GitHub; type the code there and allow the app. The app asks for the `gist` permission only, and keeps your settings in a secret gist on your own account (`fivem-portal-push-settings.json`). Sign in with the same account on another PC and both use the same settings.
+
+- Everything in `config.json` syncs, folders included: asset and open source links, Tebex packages and tags, script tags, zip rules for all scripts, update, Discord, server and MCP settings. Rules for one script travel in its `.portalignore` with git.
+- Keys, tokens and webhook URLs never sync: set them on each PC. Push history stays on each PC too.
+- The app syncs when it starts, a few seconds after you change a setting, every ten minutes, and on **Sync now**. A setting changed on one PC only takes that change; settings changed on both since the last sync keep this PC's value; links for different scripts merge.
+- The first sync on a PC takes the settings already on GitHub, and keeps the old file as `config.before-sync.json`. With no gist yet, it makes one from this PC's settings.
+- A secret gist does not show on your profile or in search, but anyone with its link can open it. **Sign out** stops syncing and forgets the token; the gist stays on GitHub, where you can delete it.
 
 ## Development
 

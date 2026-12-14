@@ -29,6 +29,7 @@ import { isBetaVersion, ownVersion, versionFormat } from '../shared/version'
 import { cleanTags } from '../shared/tags'
 import { log, logFile } from './log'
 import { mcpCommand, mcpState, syncMcp } from './mcp/service'
+import { cancelLogin, signOut, startLogin, startSync, syncNow, syncState } from './sync'
 import { mcpToken } from './secrets'
 
 let win: BrowserWindow | null = null
@@ -555,6 +556,24 @@ handle('mcp:rotate', () => {
   clipboard.writeText(mcpCommand())
 })
 
+// ---------- Settings Sync ----------
+
+handle('sync:state', () => syncState())
+// The sign-in waits for the user on GitHub; its result arrives as sync:state.
+handle('sync:login', () => {
+  startLogin().catch((e: unknown) => win?.webContents.send('sync:state', { ...syncState(), pending: null, error: e instanceof Error ? e.message : String(e) }))
+})
+handle('sync:cancelLogin', () => cancelLogin())
+handle('sync:now', () => syncNow())
+handle('sync:signOut', () => signOut())
+
+/** Settings that came from another PC: the window, the MCP server and the server checks follow them. */
+function syncedIn(): void {
+  configChanged()
+  void syncMcp(configChanged)
+  rearmServers()
+}
+
 handle('appUpdate:get', () => getAppUpdate())
 handle('appUpdate:check', () => checkAppUpdate())
 handle('appUpdate:download', () => downloadAppUpdate())
@@ -620,6 +639,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
       win.webContents.once('did-finish-load', () => {
         openScript(scriptArg(process.argv))
         void syncMcp(configChanged)
+        startSync((state) => win?.webContents.send('sync:state', state), syncedIn)
         startAppUpdates((state) => win?.webContents.send('appUpdate:state', state))
         startServers(
           (state) => win?.webContents.send('servers:state', state),

@@ -29,6 +29,7 @@ import type {
   ServerProgress,
   ServerSettings,
   ServerState,
+  SyncState,
   TebexPackage,
   UpdateImage,
   UpdatePost,
@@ -131,7 +132,13 @@ const api = {
   mcpState: () => call<McpState>('mcp:state'),
   setMcp: (patch: Partial<McpSettings>) => call<McpState>('mcp:set', patch),
   copyMcpCommand: () => call<void>('mcp:copyCommand'),
-  rotateMcpToken: () => call<void>('mcp:rotate')
+  rotateMcpToken: () => call<void>('mcp:rotate'),
+  syncState: () => call<SyncState>('sync:state'),
+  syncLogin: () => call<void>('sync:login'),
+  syncCancelLogin: () => call<void>('sync:cancelLogin'),
+  syncNow: () => call<void>('sync:now'),
+  syncSignOut: () => call<void>('sync:signOut'),
+  onSyncState: (cb: (s: SyncState) => void) => on('sync:state', cb)
 }
 
 export type Api = typeof api

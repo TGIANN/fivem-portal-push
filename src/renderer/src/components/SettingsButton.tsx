@@ -6,6 +6,7 @@ import { defaultBuildDirs } from '../../../shared/buildDirs'
 import { updateApiDocsUrl } from '../../../shared/links'
 import type { AppConfig, AppUpdateState, DiscordMode, McpState, SecretName, UpdateSettings, UpdateTarget } from '../../../shared/types'
 import { cn, errorMessage } from '@/lib'
+import SettingsSync from './SettingsSync'
 import { Button } from './ui/button'
 import { Group, Row } from './ui/group'
 import { Segmented } from './ui/segmented'
@@ -310,6 +311,8 @@ export default function SettingsButton({ config, onConfig, appUpdate, onShowUpda
           {config && update && secrets && (
             <div className="flex min-h-0 flex-col gap-7 overflow-y-auto px-5 pt-5 pb-6">
               {error && <p className="rounded-[10px] bg-red/15 px-4 py-2.5 text-footnote text-red">{error}</p>}
+
+              <SettingsSync />
 
               <Group header="GitHub" boxClassName="bg-elevated" footer="The starting state of the GitHub switch on every script. Changing it also resets the choice saved for single scripts.">
                 <Row>

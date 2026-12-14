@@ -273,6 +273,16 @@ export interface ScriptTag {
   color: string
 }
 
+export interface SyncState {
+  signedIn: boolean
+  login: string | null
+  lastSync: string | null
+  syncing: boolean
+  error: string | null
+  /** The device flow code the user types on GitHub, while a sign-in waits. */
+  pending: { userCode: string; url: string } | null
+}
+
 export interface AppConfig {
   roots: string[]
   mappings: Record<string, AssetMapping>

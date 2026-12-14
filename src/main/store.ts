@@ -31,10 +31,22 @@ const defaults: AppConfig = {
   secrets: { apiKey: false, botToken: false, webhookUrl: false }
 }
 
+/** Fills what a saved or synced config leaves out with the defaults. */
+function complete(saved: Partial<AppConfig>): AppConfig {
+  return { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers }, mcp: { ...defaults.mcp, ...saved.mcp }, tags: saved.tags ? cleanTags(saved.tags) : defaultTags }
+}
+
 let config: AppConfig = defaults
 
 const saved = readJsonFile<Partial<AppConfig>>(file)
-if (saved) config = { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers }, mcp: { ...defaults.mcp, ...saved.mcp }, tags: saved.tags ? cleanTags(saved.tags) : defaultTags }
+if (saved) config = complete(saved)
+
+const savedListeners: (() => void)[] = []
+
+/** Runs after every change the app saves (not after applySynced). */
+export function onConfigSaved(fn: () => void): void {
+  savedListeners.push(fn)
+}
 
 export function getConfig(): AppConfig {
   config.secrets = secretFlags()
@@ -43,7 +55,20 @@ export function getConfig(): AppConfig {
 
 export function updateConfig(patch: (cfg: AppConfig) => void): AppConfig {
   patch(config)
+  save()
+  for (const fn of savedListeners) fn()
+  return getConfig()
+}
+
+function save(): void {
   const { secrets: _, ...saved } = config
   writeJsonFile(file, saved)
+}
+
+/** Replaces every setting with the synced ones; the first time, the file before it is kept next to it. */
+export function applySynced(settings: Partial<AppConfig>, keepBackup: boolean): AppConfig {
+  if (keepBackup) writeJsonFile(`${file.replace(/\.json$/, '')}.before-sync.json`, (({ secrets: _, ...rest }) => rest)(config))
+  config = complete(settings)
+  save()
   return getConfig()
 }

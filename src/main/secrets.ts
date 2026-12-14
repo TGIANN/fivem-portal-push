@@ -10,7 +10,7 @@ import { readJsonFile, writeJsonFile } from './jsonFile'
 const file = join(app.getPath('userData'), 'secrets.json')
 const names: SecretName[] = ['apiKey', 'botToken', 'webhookUrl']
 
-type StoredName = SecretName | 'mcpToken'
+type StoredName = SecretName | 'mcpToken' | 'githubToken'
 
 let data: Partial<Record<StoredName, string>> = readJsonFile(file) ?? {}
 
