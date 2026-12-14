@@ -17,6 +17,8 @@ export const defaultIgnore = [
   '.claude/',
   'CLAUDE.md',
   'node_modules/',
+  // a NUI's source project sits next to its build: only the build ships, escrow and open source copy alike
+  'ui/project/',
   '*.zip',
   ignoreFile,
   bundleFile,
