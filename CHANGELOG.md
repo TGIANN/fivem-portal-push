@@ -2,6 +2,23 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.12.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.11.0...v1.12.0) (2026-12-14)
+
+
+### New Features
+
+* .tlua sources stay out of the zip wherever their built .lua is encrypted; a .tlua with no built .lua stops the push ([715aa1b](https://github.com/TGIANN/fivem-portal-push/commit/715aa1b48224f4921c62e8d722ee8b014ffbad34))
+* Settings Sync - sign in with GitHub and every PC uses the same settings, kept in a secret gist of the user's account; keys and tokens stay on each PC ([1494db5](https://github.com/TGIANN/fivem-portal-push/commit/1494db514fc699fa5b0146f8104f00a62fa3b65d))
+
+
+### Bug Fixes
+
+* **sync:** a fresh install's defaults are copied so in-place edits never change them, a setting saved during a sync is kept, synced folders get the window's own checks, settings a newer version added are kept ([aadade1](https://github.com/TGIANN/fivem-portal-push/commit/aadade1375b72374a50304ac089aa11643d25355))
+* **sync:** settings from GitHub are checked like the window's, lists merge item by item, a PC's first sync keeps its own changes, a concurrent write is merged in, sync waits for pushes; the update API address and MCP stay on each PC ([6d3c3db](https://github.com/TGIANN/fivem-portal-push/commit/6d3c3db0e62299052573b09f86d57b149d0d6e71))
+* the .tlua rule reads every Lua comment form, takes a lone **/ pattern as folders only, and covers extra content; a .tlua saved after its build shows in the checks ([f2866f1](https://github.com/TGIANN/fivem-portal-push/commit/f2866f1e1aecdb806bd27c2239e06836d56637a6))
+* **zip:** keep ui/project (NUI source) out of every zip ([1ea4821](https://github.com/TGIANN/fivem-portal-push/commit/1ea482174cdfb251d1deebd719c2a2765551a6d9))
+* **zip:** the zip is written only after every check passed; tests for extras and the open source copy ([5997616](https://github.com/TGIANN/fivem-portal-push/commit/59976161a586586554f9f60e92073c417a50efbe))
+
 ## [1.11.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.10.1...v1.11.0) (2026-12-07)
 
 
