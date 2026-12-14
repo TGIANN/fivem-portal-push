@@ -46,7 +46,7 @@ describe('includedFiles and .tlua', () => {
 
   it('reads the manifest of each resource inside a folder', async () => {
     const dir = folder({
-      'open/fxmanifest.lua': `escrow_ignore { '**/*.lua' }`,
+      'open/fxmanifest.lua': `escrow_ignore { '*.lua', '**/*.lua' }`,
       'open/a.lua': '',
       'open/a.tlua': '',
       'closed/fxmanifest.lua': `fx_version 'cerulean'`,
@@ -54,6 +54,14 @@ describe('includedFiles and .tlua', () => {
       'closed/b.tlua': ''
     })
     expect(await rels(dir)).toEqual(['closed/b.lua', 'closed/fxmanifest.lua', 'open/a.lua', 'open/a.tlua', 'open/fxmanifest.lua'])
+  })
+
+  it('judges extra content placed inside a script by the script\'s own rule', async () => {
+    const dir = folder({ 'fxmanifest.lua': `escrow_ignore { 'lib/open.lua' }`, 'open.lua': '', 'open.tlua': '', 'shut.lua': '', 'shut.tlua': '' })
+    const { escrowOpen } = await import('../src/shared/tlua')
+    const open = escrowOpen(`escrow_ignore { 'lib/open.lua' }`)
+    expect(await rels(dir, { inside: { open, at: 'lib' } })).toEqual(['fxmanifest.lua', 'open.lua', 'open.tlua', 'shut.lua'])
+    expect(await rels(dir, { inside: { open: null, at: 'lib' } })).toEqual(['fxmanifest.lua', 'open.lua', 'shut.lua'])
   })
 
   it('names a dropped .tlua that has no built .lua', async () => {

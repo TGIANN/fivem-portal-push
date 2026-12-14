@@ -24,6 +24,11 @@ describe('escrowIgnorePatterns', () => {
     expect(escrowIgnorePatterns(`escrow_ignore({ 'a.lua' })\nescrow_ignore 'b/c.lua'\n-- escrow_ignore { 'd.lua' }`)).toEqual(['a.lua', 'b/c.lua'])
   })
 
+  it('skips escrow_ignore inside any long comment, and keeps -- inside strings', () => {
+    expect(escrowIgnorePatterns(`--[==[\nescrow_ignore { '*.lua' }\n]==]\nescrow_ignore { 'a--b.lua' }`)).toEqual(['a--b.lua'])
+    expect(escrowIgnorePatterns(`--[[ escrow_ignore { 'x.lua' } ]]\ndescription [[ -- not a comment ]]\nescrow_ignore 'y.lua'`)).toEqual(['y.lua'])
+  })
+
   it('reads nothing from a manifest without escrow_ignore', () => {
     expect(escrowIgnorePatterns(`fx_version 'cerulean'`)).toEqual([])
   })
@@ -52,6 +57,13 @@ describe('dropsTlua', () => {
     const open = escrowOpen(openSourceManifest(escrowed))
     expect(dropsTlua(open, 'client/main.tlua')).toBe(false)
     expect(dropsTlua(open, 'server/deep/x.tlua')).toBe(false)
+  })
+
+  it('counts the root as encrypted under a lone **/ pattern, and ignores negation', () => {
+    const open = escrowOpen(`escrow_ignore { '**/*.lua', '!secret.lua' }`)
+    expect(dropsTlua(open, 'main.tlua')).toBe(true)
+    expect(dropsTlua(open, 'client/main.tlua')).toBe(false)
+    expect(dropsTlua(open, 'secret.tlua')).toBe(true)
   })
 
   it('drops a .tlua with no manifest above it', () => {

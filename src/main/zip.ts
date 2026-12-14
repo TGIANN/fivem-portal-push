@@ -4,7 +4,8 @@ import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { ZipFile } from 'yazl'
 import { bundleError, resolveBundle } from './bundle'
-import { includedFiles, unbuiltTlua } from './ignore'
+import { builtLua, dropsTlua, isTlua, type EscrowOpen } from '../shared/tlua'
+import { includedFiles, resourceOpen } from './ignore'
 
 /** `manifest` rewrites the script's own fxmanifest.lua inside the zip; the file on disk stays as it is. */
 export async function zipResource(dir: string, manifest?: (content: string) => string): Promise<{ path: string; files: number; size: number; extras: number }> {
@@ -16,13 +17,16 @@ export async function zipResource(dir: string, manifest?: (content: string) => s
   const zip = new ZipFile()
   let files = 0
 
+  // Every path in the zip, and the .tlua files left out, to check each one's built .lua is in.
+  const names = new Set<string>()
+  const dropped: string[] = []
   let manifestDone = false
-  async function addFolder(root: string, prefix: string, own = false): Promise<void> {
-    const dropped: string[] = []
-    const included = await includedFiles(root, { manifest: own ? manifest : undefined, dropped })
-    const unbuilt = unbuiltTlua(dropped, included)
-    if (unbuilt.length) throw new Error(`${unbuilt.map((f) => `${prefix}/${f}`).join(', ')} has no built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls first.`)
+  async function addFolder(root: string, prefix: string, own = false, inside?: { open: EscrowOpen | null; at: string }): Promise<void> {
+    const left: string[] = []
+    const included = await includedFiles(root, { manifest: own ? manifest : undefined, dropped: left, inside })
+    dropped.push(...left.map((f) => `${prefix}/${f}`))
     for (const file of included) {
+      names.add(`${prefix}/${file.rel}`)
       if (own && manifest && file.rel === 'fxmanifest.lua') {
         zip.addBuffer(Buffer.from(manifest(await readFile(file.abs, 'utf8'))), `${prefix}/${file.rel}`)
         manifestDone = true
@@ -37,14 +41,24 @@ export async function zipResource(dir: string, manifest?: (content: string) => s
   if (files === 0) throw new Error('No files to zip')
   if (manifest && !manifestDone) throw new Error('fxmanifest.lua is not in the zip, so the open source copy can not be made')
 
+  // Extra content placed inside the script's folder follows the script's own escrow_ignore; a .tlua anywhere
+  // else has no rule that opens it.
+  const open = resourceOpen(dir, manifest)
   for (const item of extras) {
+    const at = item.name.startsWith(`${name}/`) ? item.name.slice(name.length + 1) : null
     if (item.dir) {
-      await addFolder(item.path, item.name)
+      await addFolder(item.path, item.name, false, at === null ? undefined : { open, at })
+    } else if (isTlua(item.name) && (at === null || dropsTlua(open, at))) {
+      dropped.push(item.name)
     } else {
       zip.addFile(item.path, item.name)
+      names.add(item.name)
       files++
     }
   }
+
+  const unbuilt = dropped.filter((f) => !names.has(builtLua(f)))
+  if (unbuilt.length) throw new Error(`${unbuilt.join(', ')} has no built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls first.`)
 
   const out = await writeZip(zip, name)
   return { path: out, files, size: statSync(out).size, extras: extras.length }

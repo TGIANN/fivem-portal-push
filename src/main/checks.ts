@@ -5,6 +5,7 @@ import { basename, extname, join } from 'path'
 import picomatch from 'picomatch'
 import type { ManifestIssue, ScriptChecks, SecretFinding } from '../shared/types'
 import { resolveBundle } from './bundle'
+import { builtLua, isTlua } from '../shared/tlua'
 import { includedFiles, unbuiltTlua } from './ignore'
 import { getConfig } from './store'
 
@@ -145,8 +146,27 @@ export async function runChecks(dir: string): Promise<ScriptChecks> {
   }
 
   const { secrets, scanned } = await scanSecrets(files, new Set(getConfig().secretAllow[basename(dir)] ?? []))
-  const unbuilt = unbuiltTlua(dropped, own).map((entry) => ({ directive: 'tlua', entry, problem: 'No built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls' }))
-  return { secrets, manifest: [...checkManifest(dir, own.map((f) => f.rel)), ...unbuilt], scanned }
+  const unbuilt = unbuiltTlua(dropped, own)
+  const tluaIssues: ManifestIssue[] = [
+    ...unbuilt.map((entry) => ({ directive: 'tlua', entry, problem: 'No built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls' })),
+    ...staleTlua(dir, [...dropped, ...own.map((f) => f.rel).filter(isTlua)].filter((f) => !unbuilt.includes(f))).map((entry) => ({
+      directive: 'tlua',
+      entry,
+      problem: `Changed after ${builtLua(entry)} was built, so the zip may hold the old code. Build it again with cfx-lua-ls`
+    }))
+  ]
+  return { secrets, manifest: [...checkManifest(dir, own.map((f) => f.rel)), ...tluaIssues], scanned }
+}
+
+/** The .tlua files saved after their built .lua (a second of slack for checkouts that write both at once). */
+function staleTlua(dir: string, tluas: string[]): string[] {
+  return tluas.filter((rel) => {
+    try {
+      return statSync(join(dir, rel)).mtimeMs > statSync(join(dir, builtLua(rel))).mtimeMs + 1000
+    } catch {
+      return false
+    }
+  })
 }
 
 export async function scanSecrets(files: ScanFile[], allowed: Set<string>): Promise<{ secrets: SecretFinding[]; scanned: number }> {

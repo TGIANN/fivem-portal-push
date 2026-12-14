@@ -8,12 +8,51 @@ import type { IgnoreRule } from './types'
  */
 export const tluaRule: IgnoreRule = { pattern: '*.tlua', source: 'escrow' }
 
-const stringsAndComments = /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|--\[\[[\s\S]*?\]\]|--[^\n]*/g
+/**
+ * The manifest with its comments blanked out (`-- ...`, `--[[ ]]`, `--[==[ ]==]`); strings are kept, so a `--`
+ * inside one is not a comment. Newlines stay, so a statement keeps its line.
+ */
+export function withoutComments(src: string): string {
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]
+    if (c === '"' || c === "'") {
+      let j = i + 1
+      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1
+      out += src.slice(i, j + 1)
+      i = j + 1
+    } else if (c === '[' && /^\[=*\[/.test(src.slice(i))) {
+      const open = src.slice(i).match(/^\[(=*)\[/)!
+      const end = src.indexOf(`]${open[1]}]`, i + open[0].length)
+      const stop = end === -1 ? src.length : end + open[1].length + 2
+      out += src.slice(i, stop)
+      i = stop
+    } else if (c === '-' && src[i + 1] === '-') {
+      const open = src.slice(i + 2).match(/^\[(=*)\[/)
+      let stop: number
+      if (open) {
+        const end = src.indexOf(`]${open[1]}]`, i + 2 + open[0].length)
+        stop = end === -1 ? src.length : end + open[1].length + 2
+      } else {
+        const end = src.indexOf('\n', i)
+        stop = end === -1 ? src.length : end
+      }
+      out += src.slice(i, stop).replace(/[^\n]/g, ' ')
+      i = stop
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+
 const escrowIgnore = /^[ \t]*escrow_ignore\b[ \t]*\(?\s*(\{[^}]*\}|"[^"]*"|'[^']*')/gm
 
 /** The patterns of a manifest's escrow_ignore entries, relative to the resource folder. */
 export function escrowIgnorePatterns(manifest: string): string[] {
-  const clean = manifest.replace(stringsAndComments, (_, text: string | undefined) => text ?? '')
+  const clean = withoutComments(manifest)
   const out: string[] = []
   for (const m of clean.matchAll(escrowIgnore)) {
     for (const s of m[1].matchAll(/"([^"]*)"|'([^']*)'/g)) {
@@ -27,11 +66,15 @@ export function escrowIgnorePatterns(manifest: string): string[] {
 /** Tells, for a path inside one resource, whether escrow leaves that file unencrypted. */
 export type EscrowOpen = (relPath: string) => boolean
 
+// When in doubt a .lua counts as encrypted, so its .tlua stays out: a pattern starting with two stars and a
+// slash asks for at least one folder (manifests list the root and the folders as two patterns), and negated
+// or extglob patterns match nothing.
 export function escrowOpen(manifest: string): EscrowOpen {
-  const patterns = escrowIgnorePatterns(manifest)
-  if (patterns.length === 0) return () => false
-  const isMatch = picomatch(patterns, { dot: true })
-  return (relPath) => isMatch(relPath)
+  const matchers = escrowIgnorePatterns(manifest).map((pattern) => {
+    const isMatch = picomatch(pattern, { dot: true, nonegate: true, noextglob: true })
+    return pattern.startsWith('**/') ? (p: string) => p.includes('/') && isMatch(p) : isMatch
+  })
+  return (relPath) => matchers.some((m) => m(relPath))
 }
 
 export function isTlua(relPath: string): boolean {

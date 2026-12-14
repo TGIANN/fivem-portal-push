@@ -94,6 +94,11 @@ function scopeAt(abs: string, rel: string, parent: EscrowScope | null, rewrite?:
   return { base: rel, open: escrowOpen(rel === '' && rewrite ? rewrite(content) : content) }
 }
 
+/** The escrow rule of a resource folder's own fxmanifest.lua, null without one. */
+export function resourceOpen(dir: string, rewrite?: ManifestRewrite): EscrowOpen | null {
+  return scopeAt(dir, '', null, rewrite)?.open ?? null
+}
+
 function tluaDropped(scope: EscrowScope | null, relPath: string): boolean {
   return dropsTlua(scope?.open ?? null, scope?.base ? relPath.slice(scope.base.length + 1) : relPath)
 }
@@ -107,9 +112,15 @@ export function compileScript(dir: string): IgnoreMatcher {
 
 /**
  * Every file of a folder that goes into the zip, with its path inside that folder. `dropped` collects the `.tlua`
- * files left out because their built `.lua` is encrypted.
+ * files left out because their built `.lua` is encrypted. `inside`: the folder lands at `at` inside a resource
+ * whose escrow rule is `open` (extra content), so that rule decides, not a manifest in the folder.
  */
-export async function includedFiles(root: string, opts: { manifest?: ManifestRewrite; dropped?: string[] } = {}): Promise<{ abs: string; rel: string }[]> {
+export async function includedFiles(
+  root: string,
+  opts: { manifest?: ManifestRewrite; dropped?: string[]; inside?: { open: EscrowOpen | null; at: string } } = {}
+): Promise<{ abs: string; rel: string }[]> {
+  const inside = opts.inside
+  const fixed: EscrowScope | null = inside ? { base: '', open: (p) => inside.open?.(`${inside.at}/${p}`) ?? false } : null
   const ignored = compileRules(ignoreRules(root))
   const out: { abs: string; rel: string }[] = []
   async function walk(abs: string, rel: string, scope: EscrowScope | null): Promise<void> {
@@ -117,14 +128,14 @@ export async function includedFiles(root: string, opts: { manifest?: ManifestRew
       if (i % batch === batch - 1) await new Promise(setImmediate)
       const relPath = rel ? `${rel}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        if (!ignored(relPath, true)) await walk(join(abs, entry.name), relPath, scopeAt(join(abs, entry.name), relPath, scope))
+        if (!ignored(relPath, true)) await walk(join(abs, entry.name), relPath, fixed ?? scopeAt(join(abs, entry.name), relPath, scope))
       } else if (entry.isFile() && !ignored(relPath, false)) {
         if (tluaDropped(scope, relPath)) opts.dropped?.push(relPath)
         else out.push({ abs: join(abs, entry.name), rel: relPath })
       }
     }
   }
-  await walk(root, '', scopeAt(root, '', null, opts.manifest))
+  await walk(root, '', fixed ?? scopeAt(root, '', null, opts.manifest))
   return out
 }
 
