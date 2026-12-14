@@ -397,7 +397,7 @@ Nothing is sent anywhere except to `portal-api.cfx.re`, `portal.cfx.re`, `forum.
 - Saved keys, tokens and webhook URLs never sync, and neither do the update API address (it goes with the API key) and the MCP server switch: set them on each PC. Push history stays on each PC too.
 - The app syncs when it starts, a few seconds after you change a setting, every ten minutes, and on **Sync now**; while a push, an encryption or a server update runs it waits. A setting changed on one PC only takes that change; settings changed on both since the last sync keep this PC's value; links for different scripts merge, and so do folder lists, zip rules, tags and encryption jobs, item by item.
 - The first sync on a PC keeps what you set up there and takes everything else from GitHub; where both changed the same setting, GitHub's wins. The file from before is kept once as `config.before-sync.json`. With no gist yet, it makes one from this PC's settings. Signing in again with the same account goes on from the last sync.
-- Settings from GitHub pass the same checks as the ones you save in the window: a value the app would refuse, or a whole drive or your home folder as a server, download or encryption folder, keeps this PC's value.
+- Settings from GitHub pass the same checks as the ones you save in the window: a value the app would refuse, such as a whole drive or your home folder as a server folder or encryption target, keeps this PC's value. A setting changed while a sync runs is kept and goes up on the next round.
 - A secret gist does not show on your profile or in search, but anyone with its link can open it. **Sign out** stops syncing and forgets the token; the gist stays on GitHub, where you can delete it.
 
 ## Development

@@ -12,8 +12,8 @@ vi.mock('../src/main/secrets', () => ({
   setSecret: vi.fn(),
   secretFlags: () => ({ apiKey: true, botToken: false, webhookUrl: false })
 }))
+vi.mock('../src/main/encrypt', () => ({ targetProblem: (j: { target: string }) => (/^[A-Z]:\/?$/.test(j.target) ? 'drive' : null) }))
 vi.mock('../src/main/servers', () => ({
-  keptFolderProblem: (d: string) => (/^[A-Z]:\/?$/.test(d) ? 'drive' : null),
   serverDirProblem: (d: string) => (/^[A-Z]:\/?$/.test(d) ? 'drive' : null),
   serverIntervals: [15, 30, 60, 180, 360]
 }))
@@ -70,11 +70,12 @@ type Modules = { sync: typeof import('../src/main/sync'); store: typeof import('
 
 let busy = false
 
-/** A PC with this config.json and no sync state yet. */
-async function pc(config: Record<string, unknown>): Promise<Modules> {
+/** A PC with this config.json (none: a fresh install) and no sync state yet. */
+async function pc(config: Record<string, unknown> | null): Promise<Modules> {
   vi.resetModules()
   rmSync(join(userData, 'sync.json'), { force: true })
-  writeFileSync(configFile, JSON.stringify(config))
+  if (config) writeFileSync(configFile, JSON.stringify(config))
+  else rmSync(configFile, { force: true })
   calls.length = 0
   const store = await import('../src/main/store')
   const sync = await import('../src/main/sync')
@@ -192,6 +193,35 @@ describe('settings sync', () => {
     expect(cfg.servers.interval).toBe(60)
     expect(cfg.update.apiUrl).toBe('https://mine.example')
     expect(cfg.mcp.enabled).toBe(false)
+  })
+
+  it('a fresh install that adds folders keeps them on its first sync', async () => {
+    put('g1', { roots: ['C:/a'] })
+    const { sync, store } = await pc(null)
+    store.updateConfig((c) => c.roots.push('D:/new'))
+    expect(store.defaultConfig().roots).toEqual([])
+    await login(sync)
+    expect(store.getConfig().roots).toEqual(['D:/new', 'C:/a'])
+  })
+
+  it('a setting saved while GitHub answers is kept and goes up next', async () => {
+    put('g1', { mappings: { there: { assetId: 3, assetName: 'there' } } })
+    const { sync, store } = await pc({})
+    await login(sync)
+    store.updateConfig((c) => (c.gitDefault = true))
+    beforePatch = () => store.updateConfig((c) => (c.mappings.during = { assetId: 4, assetName: 'during' }))
+    await sync.syncNow()
+    expect(Object.keys(store.getConfig().mappings).sort()).toEqual(['during', 'there'])
+    expect(store.getConfig().gitDefault).toBe(true)
+    expect(Object.keys(remote().mappings).sort()).toEqual(['during', 'there'])
+  })
+
+  it('settings a newer version added are kept, and an unsafe encryption target is not taken', async () => {
+    put('g1', { newSetting: { a: 1 }, encryptJobs: [{ id: 'j', source: 'D:/src', target: 'C:/', assetId: null, assetName: null, lastRun: null }] })
+    const { sync, store } = await pc({})
+    await login(sync)
+    expect((store.getConfig() as unknown as Record<string, unknown>).newSetting).toEqual({ a: 1 })
+    expect(store.getConfig().encryptJobs).toEqual([])
   })
 
   it('waits while a push or an update runs', async () => {

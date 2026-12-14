@@ -31,6 +31,18 @@ function real(path: string): string {
 }
 
 export function folderProblem(job: Pick<EncryptJob, 'source' | 'target'>): string | null {
+  const problem = targetProblem(job)
+  if (problem) return problem
+  const source = job.source && real(job.source)
+  const target = job.target && real(job.target)
+  if (!source) return 'Pick the folder to encrypt.'
+  if (!existsSync(source) || !statSync(source).isDirectory()) return `${source} does not exist.`
+  if (!target) return 'Pick the folder the encrypted scripts go to.'
+  return null
+}
+
+/** What makes a target unsafe whatever exists on this PC: a folder the run would empty that must stay. */
+export function targetProblem(job: Pick<EncryptJob, 'source' | 'target'>): string | null {
   const source = job.source && real(job.source)
   const target = job.target && real(job.target)
   if (target) {
@@ -42,9 +54,6 @@ export function folderProblem(job: Pick<EncryptJob, 'source' | 'target'>): strin
     // The run unpacks into these two folders beside the target and deletes them afterwards.
     if (source && [`${target}.portal-new`, `${target}.portal-old`].some((side) => isInside(side, source))) return 'The source can not be a folder the run uses beside the target.'
   }
-  if (!source) return 'Pick the folder to encrypt.'
-  if (!existsSync(source) || !statSync(source).isDirectory()) return `${source} does not exist.`
-  if (!target) return 'Pick the folder the encrypted scripts go to.'
   return null
 }
 

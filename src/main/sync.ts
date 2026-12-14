@@ -273,7 +273,11 @@ async function syncOnce(): Promise<void> {
       merged = cleanSynced(merge3(read.settings, merged, theirs.settings), merged)
       read = { settings: head, version: written.version }
     }
-    if (!sameJson(merged, local)) onApplied(applySynced(merged, first))
+    // A setting saved in the window while GitHub answered goes on top of the merge, and up on the next round.
+    const now = pickSynced(getConfig())
+    const result = sameJson(now, local) ? merged : (merge3(local, now, merged) as SyncedSettings)
+    if (!sameJson(result, now)) onApplied(applySynced(result, first))
+    if (!sameJson(result, merged)) again = true
     const lastSync = new Date().toISOString()
     store({ ...saved!, gistId, base: structuredClone(merged), lastSync })
     setState({ lastSync })

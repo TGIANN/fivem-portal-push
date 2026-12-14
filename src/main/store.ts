@@ -35,10 +35,12 @@ const defaults: AppConfig = {
 
 /** Fills what a saved or synced config leaves out with the defaults. */
 function complete(saved: Partial<AppConfig>): AppConfig {
-  return { ...defaults, ...saved, update: { ...defaults.update, ...saved.update }, servers: { ...defaults.servers, ...saved.servers }, mcp: { ...defaults.mcp, ...saved.mcp }, tags: saved.tags ? cleanTags(saved.tags) : defaultTags }
+  // A copy: the app edits its config in place, and the defaults must stay a fresh install's.
+  const d = structuredClone(defaults)
+  return { ...d, ...saved, update: { ...d.update, ...saved.update }, servers: { ...d.servers, ...saved.servers }, mcp: { ...d.mcp, ...saved.mcp }, tags: saved.tags ? cleanTags(saved.tags) : d.tags }
 }
 
-let config: AppConfig = defaults
+let config: AppConfig = complete({})
 
 const saved = readJsonFile<Partial<AppConfig>>(file)
 if (saved) config = complete(saved)

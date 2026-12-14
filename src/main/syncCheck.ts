@@ -1,11 +1,13 @@
 import { cleanBuildDirs } from '../shared/buildDirs'
 import { isPlain, type SyncedSettings } from '../shared/sync'
 import { cleanTags } from '../shared/tags'
-import { keptFolderProblem, serverDirProblem, serverIntervals } from './servers'
+import { targetProblem } from './encrypt'
+import { serverDirProblem, serverIntervals } from './servers'
 
 // Settings from GitHub pass the same checks as the ones the window saves: a value of the wrong kind, or one the
-// window would refuse, keeps this PC's value. Anyone who can write the gist can write these, so folders the app
-// fills or empties must not be a whole drive or a standard user folder.
+// window would refuse, keeps this PC's value. Anyone who can write the gist can write these, so the folders the
+// app fills or empties get the window's checks. Settings this version does not know are kept as they are, so an
+// older app does not erase what a newer one added.
 
 type Check = (v: unknown) => boolean
 
@@ -17,13 +19,13 @@ const recordOf =
   (v) =>
     isPlain(v) && Object.values(v).every(value)
 const roleId = (v: unknown): boolean => typeof v === 'string' && /^(\d{5,25}|here|everyone)$/.test(v)
-// An empty folder is a job not set up yet.
-const safeFolder = (v: unknown): boolean => typeof v === 'string' && (v === '' || keptFolderProblem(v) === null)
+// The window's own check on where a job unpacks; an empty folder is a job not set up yet.
 const encryptJob: Check = (v) =>
   isPlain(v) &&
   text(v.id) &&
-  safeFolder(v.source) &&
-  safeFolder(v.target) &&
+  text(v.source) &&
+  text(v.target) &&
+  targetProblem({ source: v.source as string, target: v.target as string }) === null &&
   (v.assetId === null || typeof v.assetId === 'number') &&
   (v.assetName === null || text(v.assetName)) &&
   (v.lastRun === null || isPlain(v.lastRun))
@@ -43,7 +45,7 @@ const rules: Record<Exclude<keyof SyncedSettings, 'update' | 'servers'>, Check> 
   secretAllow: recordOf(texts),
   buildDirs: texts,
   encryptJobs: (v) => Array.isArray(v) && v.every(encryptJob),
-  downloadDir: (v) => v === null || (v !== '' && safeFolder(v)),
+  downloadDir: (v) => v === null || (typeof v === 'string' && v !== ''),
   downloadExtract: flag
 }
 
@@ -76,9 +78,15 @@ function pick<T extends object>(raw: unknown, mine: T, checks: Partial<Record<ke
   return out
 }
 
+/** Never taken from GitHub: they stay on each PC. */
+const ownKeys = new Set(['secrets', 'mcp'])
+
 /** The settings from GitHub that pass, with this PC's value in place of each one that does not. */
 export function cleanSynced(raw: unknown, mine: SyncedSettings): SyncedSettings {
   const out = pick(raw, mine, rules)
+  if (isPlain(raw)) {
+    for (const key of Object.keys(raw)) if (!(key in rules) && key !== 'update' && key !== 'servers' && !ownKeys.has(key)) (out as Record<string, unknown>)[key] = raw[key]
+  }
   out.buildDirs = cleanBuildDirs(out.buildDirs)
   out.tags = cleanTags(out.tags)
   out.update = pick(isPlain(raw) ? raw.update : null, mine.update, updateRules)
