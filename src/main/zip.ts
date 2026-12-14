@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { ZipFile } from 'yazl'
 import { bundleError, resolveBundle } from './bundle'
-import { includedFiles } from './ignore'
+import { includedFiles, unbuiltTlua } from './ignore'
 
 /** `manifest` rewrites the script's own fxmanifest.lua inside the zip; the file on disk stays as it is. */
 export async function zipResource(dir: string, manifest?: (content: string) => string): Promise<{ path: string; files: number; size: number; extras: number }> {
@@ -18,7 +18,11 @@ export async function zipResource(dir: string, manifest?: (content: string) => s
 
   let manifestDone = false
   async function addFolder(root: string, prefix: string, own = false): Promise<void> {
-    for (const file of await includedFiles(root)) {
+    const dropped: string[] = []
+    const included = await includedFiles(root, { manifest: own ? manifest : undefined, dropped })
+    const unbuilt = unbuiltTlua(dropped, included)
+    if (unbuilt.length) throw new Error(`${unbuilt.map((f) => `${prefix}/${f}`).join(', ')} has no built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls first.`)
+    for (const file of included) {
       if (own && manifest && file.rel === 'fxmanifest.lua') {
         zip.addBuffer(Buffer.from(manifest(await readFile(file.abs, 'utf8'))), `${prefix}/${file.rel}`)
         manifestDone = true

@@ -5,7 +5,7 @@ import { basename, extname, join } from 'path'
 import picomatch from 'picomatch'
 import type { ManifestIssue, ScriptChecks, SecretFinding } from '../shared/types'
 import { resolveBundle } from './bundle'
-import { includedFiles } from './ignore'
+import { includedFiles, unbuiltTlua } from './ignore'
 import { getConfig } from './store'
 
 // ---------- Secrets ----------
@@ -135,7 +135,8 @@ function checkManifest(dir: string, zipped: string[]): ManifestIssue[] {
 // ---------- Together ----------
 
 export async function runChecks(dir: string): Promise<ScriptChecks> {
-  const own = await includedFiles(dir)
+  const dropped: string[] = []
+  const own = await includedFiles(dir, { dropped })
   const files: ScanFile[] = own.map((f) => ({ abs: f.abs, name: f.rel, own: true }))
   for (const item of await resolveBundle(dir)) {
     if (item.error) continue
@@ -144,7 +145,8 @@ export async function runChecks(dir: string): Promise<ScriptChecks> {
   }
 
   const { secrets, scanned } = await scanSecrets(files, new Set(getConfig().secretAllow[basename(dir)] ?? []))
-  return { secrets, manifest: checkManifest(dir, own.map((f) => f.rel)), scanned }
+  const unbuilt = unbuiltTlua(dropped, own).map((entry) => ({ directive: 'tlua', entry, problem: 'No built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls' }))
+  return { secrets, manifest: [...checkManifest(dir, own.map((f) => f.rel)), ...unbuilt], scanned }
 }
 
 export async function scanSecrets(files: ScanFile[], allowed: Set<string>): Promise<{ secrets: SecretFinding[]; scanned: number }> {

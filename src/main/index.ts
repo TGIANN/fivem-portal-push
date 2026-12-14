@@ -15,7 +15,7 @@ import { listDownloadables, runDownloads } from './downloads'
 import { folderProblem, runEncrypt } from './encrypt'
 import { changedFiles, gitRoot } from './git'
 import { scriptHistory } from './history'
-import { compileRules, ignoreRules, isExcluded, writeLocalPatterns, zipTree } from './ignore'
+import { compileScript, isExcluded, writeLocalPatterns, zipTree } from './ignore'
 import { assetDetail, AuthError, checkAuth, fetchToFile, listAssets, login, logout, packDownloadUrl } from './portal'
 import { runBatch } from './batch'
 import { push, pushOpenOnly } from './push'
@@ -101,7 +101,7 @@ handle('git:changes', async (path: string) => {
   if (!repo) return null
   const since = getConfig().lastPush[scriptPath.split(/[\\/]/).pop()!]?.commit ?? null
   const files = await changedFiles(repo, scriptPath, since).catch(() => changedFiles(repo, scriptPath, null))
-  const match = compileRules(ignoreRules(scriptPath))
+  const match = compileScript(scriptPath)
   return { since, files: files.filter((f) => !isExcluded(match, f.file)) }
 })
 

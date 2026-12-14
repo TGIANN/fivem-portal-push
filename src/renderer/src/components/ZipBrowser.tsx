@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useMemo, useState } from 'react'
-import type { ZipEntry, ZipTree } from '../../../shared/types'
+import type { IgnoreSource, ZipEntry, ZipTree } from '../../../shared/types'
 import { cn, formatBytes } from '@/lib'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
@@ -20,7 +20,7 @@ interface Props {
 
 const ownPattern = (e: ZipEntry): string => (e.dir ? `${e.path}/` : e.path)
 
-const sourceLabel = { default: 'always skipped', global: 'rule for all scripts', local: 'rule for this script' }
+const sourceLabel: Record<IgnoreSource, string> = { default: 'always skipped', global: 'rule for all scripts', local: 'rule for this script', escrow: 'typed source of an encrypted .lua' }
 
 export default function ZipBrowser({ scriptPath, tree, local, onClose, onLocalChange }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())

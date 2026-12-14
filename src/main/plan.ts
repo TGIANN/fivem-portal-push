@@ -4,7 +4,7 @@ import { planProblems } from '../shared/plan'
 import type { AssetMapping, PortalVersion, PushProgress, PushRequest, TebexPackage, UpdatePost } from '../shared/types'
 import { suggestVersion } from '../shared/version'
 import { changedFiles, gitRoot } from './git'
-import { compileRules, ignoreRules, isExcluded } from './ignore'
+import { compileScript, isExcluded } from './ignore'
 import { readManifestVersion } from './manifest'
 import { assetDetail, deleteVersion, listAssets } from './portal'
 import { push } from './push'
@@ -55,7 +55,7 @@ export async function draftChangelog(scriptPath: string, manifestChanged: boolea
   if (!repo) return ''
   const since = getConfig().lastPush[basename(scriptPath)]?.commit ?? null
   const files = await changedFiles(repo, scriptPath, since).catch(() => changedFiles(repo, scriptPath, null))
-  const match = compileRules(ignoreRules(scriptPath))
+  const match = compileScript(scriptPath)
   return formatChanges(files.filter((f) => !isExcluded(match, f.file)), manifestChanged, getConfig().buildDirs)
 }
 

@@ -305,7 +305,8 @@ export interface AppConfig {
   secrets: Record<SecretName, boolean>
 }
 
-export type IgnoreSource = 'default' | 'global' | 'local'
+/** escrow: a `.tlua` source whose built `.lua` is encrypted (src/shared/tlua.ts). */
+export type IgnoreSource = 'default' | 'global' | 'local' | 'escrow'
 
 export interface IgnoreRule {
   pattern: string
