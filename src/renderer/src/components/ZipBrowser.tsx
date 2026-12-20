@@ -5,6 +5,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useMemo, useState } from 'react'
 import type { IgnoreSource, ZipEntry, ZipTree } from '../../../shared/types'
+import { parseRule, ruleText } from '../../../shared/rules'
 import { cn, formatBytes } from '@/lib'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
@@ -65,7 +66,7 @@ export default function ZipBrowser({ scriptPath, tree, local, onClose, onLocalCh
     })
 
   const toggleInclude = (e: ZipEntry) => {
-    if (e.excludedBy) onLocalChange(local.filter((p) => p !== e.excludedBy!.pattern))
+    if (e.excludedBy) onLocalChange(local.filter((p) => ruleText(parseRule(p, 'local')) !== ruleText(e.excludedBy!)))
     else onLocalChange([...local, ownPattern(e)])
   }
 

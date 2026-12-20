@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto'
 import { existsSync, statSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import { cleanBuildDirs } from '../shared/buildDirs'
-import type { AssetMapping, BundleSpec, McpSettings, OpenPushRequest, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget } from '../shared/types'
+import type { AssetMapping, BundleSpec, McpSettings, OpenPushRequest, ConflictChoice, DownloadConflict, DownloadEntity, DownloadProgress, EncryptJob, PushRequest, SecretName, ServerSettings, TebexPackage, UpdateImage, UpdatePost, UpdateSettings, UpdateTarget, ZipCopy } from '../shared/types'
 import { checkAppUpdate, downloadAppUpdate, getAppUpdate, installAppUpdate, startAppUpdates } from './appUpdate'
 import { pickPack, safeName } from './archive'
 import { browserLogin, cancelBrowserLogin, extensionDir } from './browserLogin'
@@ -106,7 +106,7 @@ handle('git:changes', async (path: string) => {
   return { since, files: files.filter((f) => !isExcluded(match, f.file)) }
 })
 
-handle('zip:tree', (scriptPath: string) => zipTree(checkScript(scriptPath)))
+handle('zip:tree', (scriptPath: string, copy?: ZipCopy) => zipTree(checkScript(scriptPath), copy === 'open' ? 'open' : 'escrow'))
 handle('ignore:setLocal', (scriptPath: string, patterns: string[]) => writeLocalPatterns(checkScript(scriptPath), patterns))
 handle('ignore:setGlobal', (patterns: string[]) => updateConfig((cfg) => (cfg.zipIgnore = [...new Set(patterns.map((p) => p.trim()).filter(Boolean))])))
 

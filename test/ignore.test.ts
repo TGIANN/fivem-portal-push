@@ -68,6 +68,23 @@ describe('includedFiles and .tlua', () => {
     const dir = folder({ 'fxmanifest.lua': '', 'a.tlua': '', 'b.tlua': '', 'b.lua': '' })
     const dropped: string[] = []
     const files = await includedFiles(dir, { dropped })
-    expect(unbuiltTlua(dropped, files)).toEqual(['a.tlua'])
+    expect(unbuiltTlua(dir, dropped, files)).toEqual(['a.tlua'])
+  })
+
+  it('reads a cfx-lua-ls project: src/a.tlua builds to a.lua, and escrow_ignore of a.lua opens it', async () => {
+    const dir = folder({
+      'fxmanifest.lua': `escrow_ignore { 'client/editable.lua' }`,
+      'src/fxmanifest.tlua': '',
+      'src/client/main.tlua': '',
+      'src/client/editable.tlua': '',
+      'src/client/new.tlua': '',
+      'client/main.lua': '',
+      'client/editable.lua': ''
+    })
+    const dropped: string[] = []
+    const files = await includedFiles(dir, { dropped })
+    expect(files.map((f) => f.rel).sort()).toEqual(['client/editable.lua', 'client/main.lua', 'fxmanifest.lua', 'src/client/editable.tlua'])
+    expect(unbuiltTlua(dir, dropped, files)).toEqual(['src/client/new.tlua'])
+    expect(await rels(dir, { manifest: openSourceManifest, copy: 'open' })).toContain('src/client/main.tlua')
   })
 })

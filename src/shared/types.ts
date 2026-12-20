@@ -318,9 +318,14 @@ export interface AppConfig {
 /** escrow: a `.tlua` source whose built `.lua` is encrypted (src/shared/tlua.ts). */
 export type IgnoreSource = 'default' | 'global' | 'local' | 'escrow'
 
+/** The zip a rule is for: the encrypted upload or the open source copy. A rule without one is for both. */
+export type ZipCopy = 'escrow' | 'open'
+
 export interface IgnoreRule {
   pattern: string
   source: IgnoreSource
+  /** Written `escrow: pattern` or `open: pattern`. */
+  copy?: ZipCopy
 }
 
 export interface ZipEntry {

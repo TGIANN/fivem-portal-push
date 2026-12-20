@@ -242,11 +242,21 @@ ui/src/
 
 # one exact file
 client/test.lua
+
+# only the escrow upload leaves it out: the open source copy keeps it
+escrow: docs/
+
+# only the open source copy leaves it out: the escrow upload keeps it
+open: dev/
 ```
+
+A rule is for both zips unless it starts with `escrow:` or `open:`. **Zip contents** picks this when you add a rule (**Both**, **Escrow**, **Open source**), for this script or for all scripts, and a script with an open source copy can show either zip there. The secret check reads the files of both zips.
 
 Always skipped: `.git`, `.github`, `.vscode`, `.idea`, `.claude`, `CLAUDE.md`, `node_modules`, `*.zip`, `.gitignore`, `.portalignore`, `.portalbundle`, and files that usually hold passwords or keys: `server.cfg`, `.env*`, `.ssh`, `.git-credentials`, `.npmrc`, `id_rsa*`, `*.key`, `*.pem`, `*.pfx`. Files that are not zipped are left out of the changelog too.
 
 `.tlua` files (typed Lua that [cfx-lua-ls](https://github.com/TGIANN/cfx-lua-ls) builds into the `.lua` next to it) are left out wherever that built `.lua` is encrypted, so an escrow upload never hands out their source. They stay when the `.lua` is open: files in `escrow_ignore`, fully open scripts and the open source copy. Each resource follows its own `fxmanifest.lua`. A left-out `.tlua` with no built `.lua` next to it stops the push and shows under the manifest checks, since its code would be missing.
+
+A cfx-lua-ls project keeps its sources apart: `src/fxmanifest.tlua` marks it, and `src/client/main.tlua` builds to `client/main.lua` in the resource folder. The escrow upload leaves those sources out by the same rule (only the built Lua goes), the open source copy keeps `src`.
 
 ## Extra content
 

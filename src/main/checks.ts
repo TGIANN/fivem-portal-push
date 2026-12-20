@@ -5,8 +5,9 @@ import { basename, extname, join } from 'path'
 import picomatch from 'picomatch'
 import type { ManifestIssue, ScriptChecks, SecretFinding } from '../shared/types'
 import { resolveBundle } from './bundle'
-import { builtLua, isTlua } from '../shared/tlua'
-import { includedFiles, unbuiltTlua } from './ignore'
+import { isTlua } from '../shared/tlua'
+import { builtLuaIn, includedFiles, unbuiltTlua } from './ignore'
+import { openSourceManifest } from './manifest'
 import { getConfig } from './store'
 
 // ---------- Secrets ----------
@@ -139,20 +140,31 @@ export async function runChecks(dir: string): Promise<ScriptChecks> {
   const dropped: string[] = []
   const own = await includedFiles(dir, { dropped })
   const files: ScanFile[] = own.map((f) => ({ abs: f.abs, name: f.rel, own: true }))
-  for (const item of await resolveBundle(dir)) {
+  const extras = await resolveBundle(dir)
+  for (const item of extras) {
     if (item.error) continue
     if (item.dir) files.push(...(await includedFiles(item.path)).map((f) => ({ abs: f.abs, name: `${item.name}/${f.rel}`, own: false })))
     else files.push({ abs: item.path, name: item.name, own: false })
   }
+  // A script with an open source copy ships what that copy's own rules let in too (an `escrow:` rule leaves a
+  // file in it): every file of either zip is scanned. Its .tlua files are its sources, open by design.
+  if (getConfig().openMappings[basename(dir)]) {
+    const seen = new Set(files.map((f) => f.name))
+    const more: ScanFile[] = (await includedFiles(dir, { copy: 'open', manifest: openSourceManifest })).map((f) => ({ abs: f.abs, name: f.rel, own: true }))
+    for (const item of extras) {
+      if (!item.error && item.dir) more.push(...(await includedFiles(item.path, { copy: 'open' })).map((f) => ({ abs: f.abs, name: `${item.name}/${f.rel}`, own: false })))
+    }
+    files.push(...more.filter((f) => !seen.has(f.name)))
+  }
 
   const { secrets, scanned } = await scanSecrets(files, new Set(getConfig().secretAllow[basename(dir)] ?? []))
-  const unbuilt = unbuiltTlua(dropped, own)
+  const unbuilt = unbuiltTlua(dir, dropped, own)
   const tluaIssues: ManifestIssue[] = [
-    ...unbuilt.map((entry) => ({ directive: 'tlua', entry, problem: 'No built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls' })),
+    ...unbuilt.map((entry) => ({ directive: 'tlua', entry, problem: 'No built .lua for it, so its code would be missing from the zip. Build it with cfx-lua-ls' })),
     ...staleTlua(dir, [...dropped, ...own.map((f) => f.rel).filter(isTlua)].filter((f) => !unbuilt.includes(f))).map((entry) => ({
       directive: 'tlua',
       entry,
-      problem: `Changed after ${builtLua(entry)} was built, so the zip may hold the old code. Build it again with cfx-lua-ls`
+      problem: `Changed after ${builtLuaIn(dir, entry)} was built, so the zip may hold the old code. Build it again with cfx-lua-ls`
     }))
   ]
   return { secrets, manifest: [...checkManifest(dir, own.map((f) => f.rel)), ...tluaIssues], scanned }
@@ -162,7 +174,7 @@ export async function runChecks(dir: string): Promise<ScriptChecks> {
 function staleTlua(dir: string, tluas: string[]): string[] {
   return tluas.filter((rel) => {
     try {
-      return statSync(join(dir, rel)).mtimeMs > statSync(join(dir, builtLua(rel))).mtimeMs + 1000
+      return statSync(join(dir, rel)).mtimeMs > statSync(join(dir, builtLuaIn(dir, rel))).mtimeMs + 1000
     } catch {
       return false
     }

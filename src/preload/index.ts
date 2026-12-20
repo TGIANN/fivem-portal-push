@@ -35,6 +35,7 @@ import type {
   UpdatePost,
   UpdateSettings,
   UpdateTarget,
+  ZipCopy,
   ZipTree
 } from '../shared/types'
 
@@ -64,7 +65,7 @@ const api = {
   listAssets: (search: string) => call<PortalAsset[]>('portal:assets', search),
   assetDetail: (id: number) => call<PortalAssetDetail>('portal:detail', id),
   gitChanges: (scriptPath: string) => call<{ since: string | null; files: ChangedFile[] } | null>('git:changes', scriptPath),
-  zipTree: (scriptPath: string) => call<ZipTree>('zip:tree', scriptPath),
+  zipTree: (scriptPath: string, copy?: ZipCopy) => call<ZipTree>('zip:tree', scriptPath, copy),
   setLocalIgnore: (scriptPath: string, patterns: string[]) => call<void>('ignore:setLocal', scriptPath, patterns),
   setGlobalIgnore: (patterns: string[]) => call<AppConfig>('ignore:setGlobal', patterns),
   setBundle: (scriptPath: string, specs: BundleSpec[]) => call<void>('bundle:set', scriptPath, specs),

@@ -6,7 +6,8 @@ import yauzl from 'yauzl'
 import type { BundleItem } from '../src/shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
-vi.mock('../src/main/store', () => ({ getConfig: () => ({ zipIgnore: [], buildDirs: [] }) }))
+let zipIgnore: string[] = []
+vi.mock('../src/main/store', () => ({ getConfig: () => ({ zipIgnore, buildDirs: [] }) }))
 let extras: BundleItem[] = []
 vi.mock('../src/main/bundle', async (real) => ({ ...(await real<typeof import('../src/main/bundle')>()), resolveBundle: async () => extras, bundleError: () => null }))
 
@@ -75,5 +76,35 @@ describe('zipResource and .tlua', () => {
     writeFileSync(join(base, 'extra.tlua'), '')
     extras = [extra(join(base, 'extra.tlua'), 'script/client/extra.tlua')]
     await expect(zipResource(join(base, 'script'))).rejects.toThrow(/script\/client\/extra\.tlua has no built \.lua/)
+  })
+})
+
+describe('rules for one zip', () => {
+  afterEach(() => (zipIgnore = []))
+
+  it('an escrow: rule leaves a file out of the upload only, an open: rule out of the open source copy only', async () => {
+    const base = folder({ 'script/fxmanifest.lua': '', 'script/main.lua': '', 'script/docs/a.md': '', 'script/notes.txt': '', 'script/both.psd': '' })
+    extras = []
+    zipIgnore = ['escrow: docs/', 'open:notes.txt', '*.psd']
+    writeFileSync(join(base, 'script/.portalignore'), 'open: main.lua\n')
+    const escrow = await zipResource(join(base, 'script'))
+    expect(await entries(escrow.path)).toEqual(['script/fxmanifest.lua', 'script/main.lua', 'script/notes.txt'])
+    rmSync(escrow.path)
+    const open = await zipResource(join(base, 'script'), openSourceManifest)
+    expect(await entries(open.path)).toEqual(['script/docs/a.md', 'script/fxmanifest.lua'])
+    rmSync(open.path)
+  })
+
+  it('a cfx-lua-ls project uploads its built Lua without src, and its open source copy keeps src', async () => {
+    const base = folder({ 'script/fxmanifest.lua': '', 'script/src/fxmanifest.tlua': '', 'script/src/client/a.tlua': '', 'script/client/a.lua': '' })
+    extras = []
+    const escrow = await zipResource(join(base, 'script'))
+    expect(await entries(escrow.path)).toEqual(['script/client/a.lua', 'script/fxmanifest.lua'])
+    rmSync(escrow.path)
+    const open = await zipResource(join(base, 'script'), openSourceManifest)
+    expect(await entries(open.path)).toEqual(['script/client/a.lua', 'script/fxmanifest.lua', 'script/src/client/a.tlua', 'script/src/fxmanifest.tlua'])
+    rmSync(open.path)
+    rmSync(join(base, 'script/client/a.lua'))
+    await expect(zipResource(join(base, 'script'))).rejects.toThrow(/script\/src\/client\/a\.tlua has no built \.lua/)
   })
 })

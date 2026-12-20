@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AppConfig, AppUpdateState, AssetMapping, AuthState, ChangedFile, DownloadProgress, PortalAssetDetail, ScriptChecks, ScriptInfo, ServerProgress, ServerState, ZipTree } from '../../shared/types'
+import type { AppConfig, AppUpdateState, AssetMapping, AuthState, ChangedFile, DownloadProgress, PortalAssetDetail, ScriptChecks, ScriptInfo, ServerProgress, ServerState, ZipCopy, ZipTree } from '../../shared/types'
 import { errorMessage, normalizeName } from './lib'
 
 export function useAssetLink(script: ScriptInfo, config: AppConfig, auth: AuthState, onAuthError: (e: unknown) => void) {
@@ -118,18 +118,19 @@ export function useAppUpdate() {
 
 export { formatChanges } from '../../shared/changes'
 
-export function useZipTree(path: string) {
+/** What goes into `copy`'s zip: the escrow upload or the open source copy. */
+export function useZipTree(path: string, copy: ZipCopy = 'escrow') {
   const [tree, setTree] = useState<ZipTree | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     try {
-      setTree(await window.api.zipTree(path))
+      setTree(await window.api.zipTree(path, copy))
       setError(null)
     } catch (e) {
       setError(errorMessage(e))
     }
-  }, [path])
+  }, [path, copy])
 
   useEffect(() => {
     reload()

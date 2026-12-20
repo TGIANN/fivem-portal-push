@@ -95,7 +95,7 @@ export async function runEncrypt(
     const dropped: string[] = []
     const files = await includedFiles(source, { dropped })
     if (files.length === 0) throw new Error('No files to zip in the source folder.')
-    const unbuilt = unbuiltTlua(dropped, files)
+    const unbuilt = unbuiltTlua(source, dropped, files)
     if (unbuilt.length) throw new Error(`${unbuilt.join(', ')} has no built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls first.`)
     const { secrets } = await scanSecrets(
       files.map((f) => ({ abs: f.abs, name: f.rel, own: true })),

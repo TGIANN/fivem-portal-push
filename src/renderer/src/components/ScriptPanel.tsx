@@ -1,6 +1,7 @@
 import { faArrowUpFromBracket, faDownload, faPlus, faRotate, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppConfig, AuthState, PushProgress, PushStepId, ScriptInfo, UpdatePost } from '../../../shared/types'
+import type { AppConfig, AuthState, PushProgress, PushStepId, ScriptInfo, UpdatePost, ZipCopy } from '../../../shared/types'
+import { ruleText } from '../../../shared/rules'
 import { compareVersions, isBetaVersion, latestVersion, pickVersion, suggestVersion, versionFormat } from '../../../shared/version'
 import { formatChanges, useAssetLink, useChecks, useDownloadProgress, useGitChanges, useZipTree } from '@/hooks'
 import { errorMessage } from '@/lib'
@@ -34,7 +35,10 @@ interface Props {
 export default function ScriptPanel({ script, config, auth, account, onAuthError, onPushed, onConfig }: Props) {
   const link = useAssetLink(script, config, auth, onAuthError)
   const git = useGitChanges(script.path)
-  const zip = useZipTree(script.path)
+  // The zip the file list shows; a script with an open source copy can show that one too.
+  const hasOpenCopy = Boolean(config.openMappings[script.name])
+  const [zipCopy, setZipCopy] = useState<ZipCopy>('escrow')
+  const zip = useZipTree(script.path, hasOpenCopy ? zipCopy : 'escrow')
   const checks = useChecks(script.path)
   const reloadChecks = checks.reload
   const [version, setVersion] = useState<string | null>(null)
@@ -417,6 +421,8 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
             config={config}
             tree={zip.tree}
             error={zip.error}
+            copy={hasOpenCopy ? zipCopy : null}
+            onCopy={setZipCopy}
             onLocalChange={async (patterns) => {
               await window.api.setLocalIgnore(script.path, patterns)
               await Promise.all([zip.reload(), git.reload()])
@@ -450,7 +456,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
               await reloadChecks()
             }}
             onExclude={async (file) => {
-              await window.api.setLocalIgnore(script.path, [...(zip.tree?.rules.filter((r) => r.source === 'local').map((r) => r.pattern) ?? []), file])
+              await window.api.setLocalIgnore(script.path, [...(zip.tree?.rules.filter((r) => r.source === 'local').map(ruleText) ?? []), file])
               await Promise.all([zip.reload(), git.reload()])
             }}
           />

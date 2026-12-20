@@ -86,9 +86,23 @@ export function builtLua(relPath: string): string {
 }
 
 /**
- * Whether a `.tlua` file stays out of the zip. `open` is the escrow rule of the resource the file sits in, null
- * when no fxmanifest.lua was found above it (then nothing says its Lua is open, so it stays out).
+ * A cfx-lua-ls project keeps its sources in `src` (with `src/fxmanifest.tlua`) and builds each `src/a/b.tlua` to
+ * `a/b.lua` in the resource folder.
  */
-export function dropsTlua(open: EscrowOpen | null, relPath: string): boolean {
-  return isTlua(relPath) && !(open?.(builtLua(relPath)) ?? false)
+export const projectSrc = 'src'
+
+/** The built `.lua` of a `.tlua` path inside a resource; `project`: the resource is a cfx-lua-ls project. */
+export function builtLuaOf(relPath: string, project: boolean): string {
+  const inner = project && relPath.toLowerCase().startsWith(`${projectSrc}/`) ? relPath.slice(projectSrc.length + 1) : relPath
+  return builtLua(inner)
 }
+
+/**
+ * Whether a `.tlua` file stays out of the zip. `open` is the escrow rule of the resource the file sits in, null
+ * when no fxmanifest.lua was found above it (then nothing says its Lua is open, so it stays out). `built`: the
+ * `.lua` it builds to, inside the same resource.
+ */
+export function dropsTlua(open: EscrowOpen | null, relPath: string, built = builtLua(relPath)): boolean {
+  return isTlua(relPath) && !(open?.(built) ?? false)
+}
+

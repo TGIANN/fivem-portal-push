@@ -1,7 +1,8 @@
 import { faFolderTree, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useState } from 'react'
-import type { AppConfig, IgnoreRule, ZipTree } from '../../../shared/types'
+import type { AppConfig, IgnoreRule, ZipCopy, ZipTree } from '../../../shared/types'
+import { parseRule, ruleText } from '../../../shared/rules'
 import { errorMessage, formatBytes } from '@/lib'
 import ZipBrowser from './ZipBrowser'
 import { Button } from './ui/button'
@@ -10,30 +11,43 @@ import { Segmented } from './ui/segmented'
 import { Tooltip } from './ui/tooltip'
 
 type Scope = 'local' | 'global'
+type Target = 'both' | ZipCopy
+
+const copyLabel: Record<ZipCopy, string> = { escrow: 'Escrow only', open: 'Open source only' }
 
 interface Props {
   scriptPath: string
   config: AppConfig
   tree: ZipTree | null
   error: string | null
+  /** The zip shown, when the script has an open source copy; null when it only has the escrow upload. */
+  copy: ZipCopy | null
+  onCopy: (copy: ZipCopy) => void
   onLocalChange: (patterns: string[]) => Promise<void>
   onGlobalChange: (patterns: string[]) => Promise<void>
 }
 
 function hits(tree: ZipTree | null, rule: IgnoreRule): number {
-  return tree?.entries.filter((e) => e.excludedBy?.pattern === rule.pattern && e.excludedBy.source === rule.source).length ?? 0
+  return tree?.entries.filter((e) => e.excludedBy?.pattern === rule.pattern && e.excludedBy.source === rule.source && e.excludedBy.copy === rule.copy).length ?? 0
 }
 
-export default function ZipSection({ scriptPath, config, tree, error, onLocalChange, onGlobalChange }: Props) {
+/** The saved lines without the one `rule` was read from. */
+function without(lines: string[], rule: IgnoreRule): string[] {
+  return lines.filter((l) => ruleText(parseRule(l, rule.source)) !== ruleText(rule))
+}
+
+export default function ZipSection({ scriptPath, config, tree, error, copy, onCopy, onLocalChange, onGlobalChange }: Props) {
   const [draft, setDraft] = useState('')
   const [scope, setScope] = useState<Scope>('local')
+  const [target, setTarget] = useState<Target>('both')
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [browsing, setBrowsing] = useState(false)
 
-  const local = tree?.rules.filter((r) => r.source === 'local').map((r) => r.pattern) ?? []
+  // The saved lines, `escrow:` / `open:` kept.
+  const local = tree?.rules.filter((r) => r.source === 'local').map(ruleText) ?? []
   const global = config.zipIgnore ?? []
-  const rules: IgnoreRule[] = [...local.map((pattern) => ({ pattern, source: 'local' as const })), ...global.map((pattern) => ({ pattern, source: 'global' as const }))]
+  const rules: IgnoreRule[] = [...local.map((l) => parseRule(l, 'local')), ...global.map((l) => parseRule(l, 'global'))]
 
   const save = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -48,13 +62,14 @@ export default function ZipSection({ scriptPath, config, tree, error, onLocalCha
   }
 
   const remove = (rule: IgnoreRule) =>
-    save(() => (rule.source === 'local' ? onLocalChange(local.filter((p) => p !== rule.pattern)) : onGlobalChange(global.filter((p) => p !== rule.pattern))))
+    save(() => (rule.source === 'local' ? onLocalChange(without(local, rule)) : onGlobalChange(without(global, rule))))
 
   const add = () => {
     const pattern = draft.trim().replace(/\\/g, '/')
     if (!pattern) return
     setDraft('')
-    save(() => (scope === 'local' ? onLocalChange([...local, pattern]) : onGlobalChange([...global, pattern])))
+    const line = ruleText({ pattern, copy: target === 'both' ? undefined : target })
+    save(() => (scope === 'local' ? onLocalChange([...local, line]) : onGlobalChange([...global, line])))
   }
 
   const summary = error ? (
@@ -62,7 +77,7 @@ export default function ZipSection({ scriptPath, config, tree, error, onLocalCha
   ) : saveError ? (
     <span className="text-red">{saveError}</span>
   ) : tree ? (
-    `${tree.includedFiles} files, ${formatBytes(tree.includedSize)} from this folder go into the zip. Rules for this script are saved to .portalignore in its folder. Always skipped: .git, node_modules, *.zip, editor folders and secret files like server.cfg, .env and *.key, and the .tlua source of any .lua that escrow encrypts.`
+    `${tree.includedFiles} files, ${formatBytes(tree.includedSize)} from this folder go into the ${copy === 'open' ? 'open source copy' : 'zip'}. Rules for this script are saved to .portalignore in its folder. Always skipped: .git, node_modules, *.zip, editor folders and secret files like server.cfg, .env and *.key, and the .tlua source of any .lua that escrow encrypts.`
   ) : (
     'Reading files'
   )
@@ -71,9 +86,23 @@ export default function ZipSection({ scriptPath, config, tree, error, onLocalCha
     <Group
       header="Zip contents"
       aside={
-        <Button variant="plain" size="sm" icon={faFolderTree} disabled={!tree} onClick={() => setBrowsing(true)}>
-          Browse files
-        </Button>
+        <div className="flex items-center gap-2">
+          {copy && (
+            <div className="w-56">
+              <Segmented<ZipCopy>
+                value={copy}
+                onChange={onCopy}
+                options={[
+                  { value: 'escrow', label: 'Escrow' },
+                  { value: 'open', label: 'Open source' }
+                ]}
+              />
+            </div>
+          )}
+          <Button variant="plain" size="sm" icon={faFolderTree} disabled={!tree} onClick={() => setBrowsing(true)}>
+            Browse files
+          </Button>
+        </div>
       }
       footer={summary}
     >
@@ -85,10 +114,13 @@ export default function ZipSection({ scriptPath, config, tree, error, onLocalCha
       {rules.map((rule) => {
         const count = hits(tree, rule)
         return (
-          <Row key={`${rule.source}:${rule.pattern}`}>
+          <Row key={`${rule.source}:${ruleText(rule)}`}>
             <span className="min-w-0 flex-1 truncate font-mono text-footnote selectable">{rule.pattern}</span>
+            {rule.copy && <Tag>{copyLabel[rule.copy]}</Tag>}
             <Tag tone={rule.source === 'global' ? 'accent' : 'neutral'}>{rule.source === 'global' ? 'All scripts' : 'This script'}</Tag>
-            <span className={`w-20 text-right text-caption tabular-nums ${count ? 'text-label-2' : 'text-orange'}`}>{count ? `${count} ${count === 1 ? 'item' : 'items'}` : 'No matches'}</span>
+            <span className={`w-20 text-right text-caption tabular-nums ${count || (rule.copy && rule.copy !== (copy ?? 'escrow')) ? 'text-label-2' : 'text-orange'}`}>
+              {count ? `${count} ${count === 1 ? 'item' : 'items'}` : rule.copy && rule.copy !== (copy ?? 'escrow') ? 'Other zip' : 'No matches'}
+            </span>
             <Tooltip content="Remove rule">
               <button
                 onClick={() => remove(rule)}
@@ -122,6 +154,20 @@ export default function ZipSection({ scriptPath, config, tree, error, onLocalCha
           />
         </div>
         <Button variant="tinted" size="icon" icon={faPlus} aria-label="Add rule" disabled={!draft.trim() || busy} onClick={add} />
+      </Row>
+      <Row>
+        <span className="flex-1 text-footnote text-label-2">New rule leaves files out of</span>
+        <div className="w-80">
+          <Segmented<Target>
+            value={target}
+            onChange={setTarget}
+            options={[
+              { value: 'both', label: 'Both' },
+              { value: 'escrow', label: 'Escrow' },
+              { value: 'open', label: 'Open source' }
+            ]}
+          />
+        </div>
       </Row>
       {browsing && tree && (
         <ZipBrowser scriptPath={scriptPath} tree={tree} local={local} onClose={() => setBrowsing(false)} onLocalChange={(p) => save(() => onLocalChange(p))} />
