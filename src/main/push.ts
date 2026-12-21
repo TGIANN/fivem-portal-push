@@ -45,7 +45,7 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
   try {
     // First, so a blocked push leaves the script untouched.
     step('zip', 'running', 'Checking for secrets')
-    const blocked = (await runChecks(req.scriptPath)).secrets.filter((s) => s.sure && !s.allowed)
+    const blocked = (await runChecks(req.scriptPath, Boolean(req.open))).secrets.filter((s) => s.sure && !s.allowed)
     if (blocked.length) throw new Error(`${blocked[0].kind} in ${blocked[0].file}, line ${blocked[0].line}. Remove it or allow it under Before upload.`)
 
     const gitRepo = req.git ? await gitRoot(req.scriptPath) : null
@@ -273,7 +273,7 @@ async function pushOpenCopy(
  */
 export async function pushOpenOnly(req: OpenPushRequest, emit: (p: PushProgress) => void): Promise<string> {
   // The same gate as a full push: the copy goes out with every file readable.
-  const blocked = (await runChecks(req.scriptPath)).secrets.filter((s) => s.sure && !s.allowed)
+  const blocked = (await runChecks(req.scriptPath, true)).secrets.filter((s) => s.sure && !s.allowed)
   if (blocked.length) throw new Error(`${blocked[0].kind} in ${blocked[0].file}, line ${blocked[0].line}. Remove it or allow it under Before upload.`)
   const version = await readManifestVersion(req.scriptPath)
   if (!version) throw new Error('fxmanifest.lua has no version to push.')

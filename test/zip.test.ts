@@ -50,6 +50,14 @@ describe('zipResource', () => {
     rmSync(path)
   })
 
+  it('leaves a leftover .tlua source out', async () => {
+    const base = folder({ 'script/fxmanifest.lua': '', 'script/client/main.lua': '', 'script/client/main.tlua': '' })
+    extras = []
+    const { path } = await zipResource(join(base, 'script'))
+    expect(await entries(path)).toEqual(['script/client/main.lua', 'script/fxmanifest.lua'])
+    rmSync(path)
+  })
+
   it('the open source copy rewrites only the zipped manifest', async () => {
     const base = folder({ 'script/fxmanifest.lua': `escrow_ignore { 'x.lua' }`, 'script/main.lua': '' })
     extras = []

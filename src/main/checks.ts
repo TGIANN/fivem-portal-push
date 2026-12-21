@@ -134,7 +134,8 @@ function checkManifest(dir: string, zipped: string[]): ManifestIssue[] {
 
 // ---------- Together ----------
 
-export async function runChecks(dir: string): Promise<ScriptChecks> {
+/** `open`: this push makes the open source copy (its first one too, before the mapping is saved). */
+export async function runChecks(dir: string, open = false): Promise<ScriptChecks> {
   const own = await includedFiles(dir)
   const files: ScanFile[] = own.map((f) => ({ abs: f.abs, name: f.rel, own: true }))
   const extras = await resolveBundle(dir)
@@ -145,7 +146,7 @@ export async function runChecks(dir: string): Promise<ScriptChecks> {
   }
   // A script with an open source copy ships what that copy's own rules let in too (an `escrow:` rule leaves a
   // file in it): every file of either zip is scanned.
-  if (getConfig().openMappings[basename(dir)]) {
+  if (open || getConfig().openMappings[basename(dir)]) {
     const seen = new Set(files.map((f) => f.name))
     const more: ScanFile[] = (await includedFiles(dir, 'open')).map((f) => ({ abs: f.abs, name: f.rel, own: true }))
     for (const item of extras) {

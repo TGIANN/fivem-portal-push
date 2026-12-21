@@ -19,6 +19,8 @@ export const defaultIgnore = [
   'node_modules/',
   // a NUI's source project sits next to its build: only the build ships, escrow and open source copy alike
   'ui/project/',
+  // typed sources an older cfx-lua-ls built the .lua from: readable code, never shipped next to its escrow build
+  '*.tlua',
   '*.zip',
   ignoreFile,
   bundleFile,
