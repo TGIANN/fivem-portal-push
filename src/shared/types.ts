@@ -315,8 +315,7 @@ export interface AppConfig {
   secrets: Record<SecretName, boolean>
 }
 
-/** escrow: a `.tlua` source whose built `.lua` is encrypted (src/shared/tlua.ts). */
-export type IgnoreSource = 'default' | 'global' | 'local' | 'escrow'
+export type IgnoreSource = 'default' | 'global' | 'local'
 
 /** The zip a rule is for: the encrypted upload or the open source copy. A rule without one is for both. */
 export type ZipCopy = 'escrow' | 'open'

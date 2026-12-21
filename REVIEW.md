@@ -12,7 +12,7 @@ FiveM Portal Push: an Electron + TypeScript desktop app that uploads FiveM resou
 
 - MCP HTTP server (`src/main/mcp/http.ts`): listens on `127.0.0.1` only, accepts only a `127.0.0.1` / `localhost` Host on its port, refuses any request with an `Origin` header, compares the Bearer token with `timingSafeEqual`.
 - Secrets go through `safeStorage` (`src/main/secrets.ts`); when encryption is unavailable nothing is saved. No secret in a log, an error message or the settings sync.
-- Zips: every text file is scanned for keys and webhooks before upload; a `.tlua` never goes into a zip where its built `.lua` is encrypted; the zip is written only after every check passed.
+- Zips: every text file is scanned for keys and webhooks before upload; the zip is written only after every check passed.
 - Update API (`docs/update-api.md`): called only after the portal version is live; https only (localhost and 127.0.0.1 allowed); the key compared in constant time; no request accepted when no key is configured.
 - Fixes go into the code path that owns the behaviour. Report as Important a fix that only hides the symptom: a new timer, retry loop or delay sized to win a race, a flag that undoes another handler, a `catch` that swallows why a value is wrong. Name the function that owns the real fix.
 

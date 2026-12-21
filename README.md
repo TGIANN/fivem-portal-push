@@ -254,10 +254,6 @@ A rule is for both zips unless it starts with `escrow:` or `open:`. **Zip conten
 
 Always skipped: `.git`, `.github`, `.vscode`, `.idea`, `.claude`, `CLAUDE.md`, `node_modules`, `*.zip`, `.gitignore`, `.portalignore`, `.portalbundle`, and files that usually hold passwords or keys: `server.cfg`, `.env*`, `.ssh`, `.git-credentials`, `.npmrc`, `id_rsa*`, `*.key`, `*.pem`, `*.pfx`. Files that are not zipped are left out of the changelog too.
 
-`.tlua` files (typed Lua that [cfx-lua-ls](https://github.com/TGIANN/cfx-lua-ls) builds into the `.lua` next to it) are left out wherever that built `.lua` is encrypted, so an escrow upload never hands out their source. They stay when the `.lua` is open: files in `escrow_ignore`, fully open scripts and the open source copy. Each resource follows its own `fxmanifest.lua`. A left-out `.tlua` with no built `.lua` next to it stops the push and shows under the manifest checks, since its code would be missing.
-
-A cfx-lua-ls project keeps its sources apart: `src/fxmanifest.tlua` marks it, and `src/client/main.tlua` builds to `client/main.lua` in the resource folder. The escrow upload leaves those sources out by the same rule (only the built Lua goes), the open source copy keeps `src`.
-
 ## Extra content
 
 **Extra content → Add folder / Add file** puts more than the script folder in the zip. The list is saved to `<resource>/.portalbundle`, one entry per line, relative to the resource. Add `-> name` to give an entry another name or path inside the zip:
@@ -286,7 +282,7 @@ After the escrow version is live, the push:
        '**/*.lua',
    }
    ```
-   Asset Escrow encrypts Lua and models (`.yft`, `.ydd`, `.ydr`); the models stay encrypted in the copy. Since no Lua is encrypted there, the copy also carries the `.tlua` sources. Extra content folders keep their own manifests.
+   Asset Escrow encrypts Lua and models (`.yft`, `.ydd`, `.ydr`); the models stay encrypted in the copy. Extra content folders keep their own manifests.
 2. Uploads it to the open source asset under the same version number and changelog, freeing a slot the same way, and waits for the portal.
 
 A failed open source copy does not undo the escrow version; the update post and the GitHub step still run, and the progress list shows the error. **Push only the copy** uploads just the open source copy of the version in `fxmanifest.lua`, with the changelog of the escrow version of that number: use it to retry a failed copy, or to start the copy for a script whose escrow version is already live. Turn the copy off with **Turn off** in that section.

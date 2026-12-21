@@ -8,7 +8,7 @@ import { encryptChangelog, ownVersion, pickRunVersion } from '../shared/version'
 import { mirrorInto, pickPack } from './archive'
 import { isInside } from './bundle'
 import { scanSecrets } from './checks'
-import { includedFiles, unbuiltTlua } from './ignore'
+import { includedFiles } from './ignore'
 import { assetDetail, deleteVersion, fetchToFile, packDownloadUrl } from './portal'
 import { uploadZip, waitUntilActive } from './upload'
 import { zipFiles } from './zip'
@@ -92,11 +92,8 @@ export async function runEncrypt(
   let uploadedVersion = ''
   try {
     step('scan', 'running', 'Listing files')
-    const dropped: string[] = []
-    const files = await includedFiles(source, { dropped })
+    const files = await includedFiles(source)
     if (files.length === 0) throw new Error('No files to zip in the source folder.')
-    const unbuilt = unbuiltTlua(source, dropped, files)
-    if (unbuilt.length) throw new Error(`${unbuilt.join(', ')} has no built .lua next to it, so its code would be missing from the zip. Build it with cfx-lua-ls first.`)
     const { secrets } = await scanSecrets(
       files.map((f) => ({ abs: f.abs, name: f.rel, own: true })),
       new Set()

@@ -3,10 +3,8 @@ import { readdir, stat, writeFile } from 'fs/promises'
 import { join } from 'path'
 import picomatch from 'picomatch'
 import type { IgnoreRule, ZipCopy, ZipEntry, ZipTree } from '../shared/types'
-import { builtLuaOf, dropsTlua, escrowOpen, projectSrc, tluaRule, type EscrowOpen } from '../shared/tlua'
 import { parseRule, ruleFor } from '../shared/rules'
 import { bundleFile, resolveBundle, secretPatterns } from './bundle'
-import { openSourceManifest } from './manifest'
 import { getConfig } from './store'
 
 export const ignoreFile = '.portalignore'
@@ -82,98 +80,29 @@ export function compileRules(rules: IgnoreRule[], copy: ZipCopy = 'escrow'): Ign
 
 const batch = 500
 
-/** Rewrites the root folder's fxmanifest.lua as it will be in the zip (the open source copy opens every Lua file). */
-export type ManifestRewrite = (content: string) => string
-
-/** The escrow rule of the resource a folder belongs to: the nearest fxmanifest.lua at or above it. */
-interface EscrowScope {
-  base: string
-  open: EscrowOpen
-  /** A cfx-lua-ls project: `src/a.tlua` builds to `a.lua`. */
-  project: boolean
-}
-
-function isProject(abs: string): boolean {
-  return existsSync(join(abs, projectSrc, 'fxmanifest.tlua'))
-}
-
-function scopeAt(abs: string, rel: string, parent: EscrowScope | null, rewrite?: ManifestRewrite): EscrowScope | null {
-  const file = join(abs, 'fxmanifest.lua')
-  if (!existsSync(file)) return parent
-  const content = readFileSync(file, 'utf8')
-  return { base: rel, open: escrowOpen(rel === '' && rewrite ? rewrite(content) : content), project: isProject(abs) }
-}
-
-/**
- * The built `.lua` of a `.tlua` file, both relative to `root`: next to it, or for a file in a project's `src`
- * folder at the same place in the resource folder.
- */
-export function builtLuaIn(root: string, relPath: string): string {
-  const parts = relPath.split('/')
-  for (let i = parts.length - 2; i >= 0; i--) {
-    if (parts[i].toLowerCase() === projectSrc && isProject(join(root, ...parts.slice(0, i)))) {
-      return [...parts.slice(0, i), builtLuaOf(parts.slice(i).join('/'), true)].join('/')
-    }
-  }
-  return builtLuaOf(relPath, false)
-}
-
-/** The escrow rule of a resource folder's own fxmanifest.lua, null without one. */
-export function resourceOpen(dir: string, rewrite?: ManifestRewrite): EscrowOpen | null {
-  return scopeAt(dir, '', null, rewrite)?.open ?? null
-}
-
-function tluaDropped(scope: EscrowScope | null, relPath: string): boolean {
-  const inner = scope?.base ? relPath.slice(scope.base.length + 1) : relPath
-  return dropsTlua(scope?.open ?? null, inner, builtLuaOf(inner, scope?.project ?? false))
-}
-
-/** The folder's rules plus the `.tlua` rule of its own fxmanifest.lua, for paths relative to the folder. */
-export function compileScript(dir: string, copy: ZipCopy = 'escrow'): IgnoreMatcher {
-  const rules = compileRules(ignoreRules(dir), copy)
-  const scope = scopeAt(dir, '', null)
-  return (relPath, isDir) => rules(relPath, isDir) ?? (!isDir && tluaDropped(scope, relPath) ? tluaRule : null)
-}
-
-/**
- * Every file of a folder that goes into the zip, with its path inside that folder. `dropped` collects the `.tlua`
- * files left out because their built `.lua` is encrypted. `inside`: the folder lands at `at` inside a resource
- * whose escrow rule is `open` (extra content), so that rule decides, not a manifest in the folder.
- */
-export async function includedFiles(
-  root: string,
-  opts: { manifest?: ManifestRewrite; dropped?: string[]; inside?: { open: EscrowOpen | null; at: string }; copy?: ZipCopy } = {}
-): Promise<{ abs: string; rel: string }[]> {
-  const inside = opts.inside
-  const fixed: EscrowScope | null = inside ? { base: '', open: (p) => inside.open?.(`${inside.at}/${p}`) ?? false, project: false } : null
-  const ignored = compileRules(ignoreRules(root), opts.copy)
+/** Every file of a folder that goes into `copy`'s zip (the escrow upload unless said), with its path inside that folder. */
+export async function includedFiles(root: string, copy: ZipCopy = 'escrow'): Promise<{ abs: string; rel: string }[]> {
+  const ignored = compileRules(ignoreRules(root), copy)
   const out: { abs: string; rel: string }[] = []
-  async function walk(abs: string, rel: string, scope: EscrowScope | null): Promise<void> {
+  async function walk(abs: string, rel: string): Promise<void> {
     for (const [i, entry] of (await readdir(abs, { withFileTypes: true })).entries()) {
       if (i % batch === batch - 1) await new Promise(setImmediate)
       const relPath = rel ? `${rel}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        if (!ignored(relPath, true)) await walk(join(abs, entry.name), relPath, fixed ?? scopeAt(join(abs, entry.name), relPath, scope))
+        if (!ignored(relPath, true)) await walk(join(abs, entry.name), relPath)
       } else if (entry.isFile() && !ignored(relPath, false)) {
-        if (tluaDropped(scope, relPath)) opts.dropped?.push(relPath)
-        else out.push({ abs: join(abs, entry.name), rel: relPath })
+        out.push({ abs: join(abs, entry.name), rel: relPath })
       }
     }
   }
-  await walk(root, '', fixed ?? scopeAt(root, '', null, opts.manifest))
+  await walk(root, '')
   return out
 }
 
-/** The dropped `.tlua` files whose built `.lua` is not among the files: the zip would miss that code. */
-export function unbuiltTlua(root: string, dropped: string[], files: { rel: string }[]): string[] {
-  const have = new Set(files.map((f) => f.rel))
-  return dropped.filter((rel) => !have.has(builtLuaIn(root, rel)))
-}
-
-async function scanDir(dir: string, match: IgnoreMatcher, rewrite?: ManifestRewrite): Promise<{ entries: ZipEntry[]; size: number; files: number }> {
+async function scanDir(dir: string, match: IgnoreMatcher): Promise<{ entries: ZipEntry[]; size: number; files: number }> {
   const entries: ZipEntry[] = []
 
-  async function walk(abs: string, rel: string, depth: number, scope: EscrowScope | null): Promise<{ size: number; files: number }> {
+  async function walk(abs: string, rel: string, depth: number): Promise<{ size: number; files: number }> {
     let size = 0
     let files = 0
     const list = await readdir(abs, { withFileTypes: true })
@@ -188,7 +117,7 @@ async function scanDir(dir: string, match: IgnoreMatcher, rewrite?: ManifestRewr
       if (i % batch === batch - 1) await new Promise(setImmediate)
       if (!e.isDirectory() && !e.isFile()) continue
       const path = rel ? `${rel}/${e.name}` : e.name
-      const excludedBy = match(path, e.isDirectory()) ?? (e.isFile() && tluaDropped(scope, path) ? tluaRule : null)
+      const excludedBy = match(path, e.isDirectory())
       const entry: ZipEntry = { path, name: e.name, depth, dir: e.isDirectory(), size: 0, files: 0, excludedBy, scanned: true }
       entries.push(entry)
 
@@ -197,7 +126,7 @@ async function scanDir(dir: string, match: IgnoreMatcher, rewrite?: ManifestRewr
           entry.scanned = false
           continue
         }
-        const sub = await walk(join(abs, e.name), path, depth + 1, scopeAt(join(abs, e.name), path, scope))
+        const sub = await walk(join(abs, e.name), path, depth + 1)
         entry.size = sub.size
         entry.files = sub.files
       } else {
@@ -213,15 +142,14 @@ async function scanDir(dir: string, match: IgnoreMatcher, rewrite?: ManifestRewr
     return { size, files }
   }
 
-  const total = await walk(dir, '', 0, scopeAt(dir, '', null, rewrite))
+  const total = await walk(dir, '', 0)
   return { entries, ...total }
 }
 
 /** What goes into `copy`'s zip (the escrow upload unless said). */
 export async function zipTree(dir: string, copy: ZipCopy = 'escrow'): Promise<ZipTree> {
   const rules = ignoreRules(dir)
-  // The open source copy opens every Lua file, so it keeps every `.tlua`.
-  const main = await scanDir(dir, compileRules(rules, copy), copy === 'open' ? openSourceManifest : undefined)
+  const main = await scanDir(dir, compileRules(rules, copy))
 
   const extras = await resolveBundle(dir)
   for (const item of extras) {

@@ -40,42 +40,22 @@ function entries(zip: string): Promise<string[]> {
 
 const extra = (path: string, name: string, dir = false): BundleItem => ({ source: path, target: name, path, name, dir, files: 1, size: 0, error: null })
 
-describe('zipResource and .tlua', () => {
-  it('extra files follow the script\'s own escrow rule; extras elsewhere lose their .tlua', async () => {
-    const base = folder({
-      'script/fxmanifest.lua': `escrow_ignore { 'open.lua' }`,
-      'script/main.lua': '',
-      'script/main.tlua': '',
-      'extra/open.lua': '',
-      'extra/open.tlua': '',
-      'extra/shut.lua': '',
-      'extra/shut.tlua': '',
-      'extra/lib.tlua': '',
-      'extra/lib.lua': ''
-    })
-    const e = join(base, 'extra')
-    extras = [
-      extra(join(e, 'open.lua'), 'script/open.lua'),
-      extra(join(e, 'open.tlua'), 'script/open.tlua'),
-      extra(join(e, 'shut.lua'), 'script/shut.lua'),
-      extra(join(e, 'shut.tlua'), 'script/shut.tlua'),
-      extra(join(e, 'lib.lua'), 'other/lib.lua'),
-      extra(join(e, 'lib.tlua'), 'other/lib.tlua')
-    ]
-    const { path } = await zipResource(join(base, 'script'))
-    expect(await entries(path)).toEqual(['other/lib.lua', 'script/fxmanifest.lua', 'script/main.lua', 'script/open.lua', 'script/open.tlua', 'script/shut.lua'])
+describe('zipResource', () => {
+  it('puts extra files and folders at their place in the zip', async () => {
+    const base = folder({ 'script/fxmanifest.lua': '', 'script/main.lua': '', 'extra/one.lua': '', 'extra/lib/a.lua': '', 'extra/lib/.git/x': '' })
+    extras = [extra(join(base, 'extra/one.lua'), 'script/client/one.lua'), extra(join(base, 'extra/lib'), 'other/lib', true)]
+    const { path, files } = await zipResource(join(base, 'script'))
+    expect(await entries(path)).toEqual(['other/lib/a.lua', 'script/client/one.lua', 'script/fxmanifest.lua', 'script/main.lua'])
+    expect(files).toBe(4)
     rmSync(path)
   })
 
-  it('the open source copy keeps every .tlua, and a .tlua with no built .lua stops the zip', async () => {
-    const base = folder({ 'script/fxmanifest.lua': `escrow_ignore { 'x.lua' }`, 'script/main.lua': '', 'script/main.tlua': '' })
+  it('the open source copy rewrites only the zipped manifest', async () => {
+    const base = folder({ 'script/fxmanifest.lua': `escrow_ignore { 'x.lua' }`, 'script/main.lua': '' })
     extras = []
-    const { path } = await zipResource(join(base, 'script'), openSourceManifest)
-    expect(await entries(path)).toEqual(['script/fxmanifest.lua', 'script/main.lua', 'script/main.tlua'])
+    const { path } = await zipResource(join(base, 'script'), () => '-- open')
+    expect(await entries(path)).toEqual(['script/fxmanifest.lua', 'script/main.lua'])
     rmSync(path)
-    writeFileSync(join(base, 'extra.tlua'), '')
-    extras = [extra(join(base, 'extra.tlua'), 'script/client/extra.tlua')]
-    await expect(zipResource(join(base, 'script'))).rejects.toThrow(/script\/client\/extra\.tlua has no built \.lua/)
   })
 })
 
@@ -93,18 +73,5 @@ describe('rules for one zip', () => {
     const open = await zipResource(join(base, 'script'), openSourceManifest)
     expect(await entries(open.path)).toEqual(['script/docs/a.md', 'script/fxmanifest.lua'])
     rmSync(open.path)
-  })
-
-  it('a cfx-lua-ls project uploads its built Lua without src, and its open source copy keeps src', async () => {
-    const base = folder({ 'script/fxmanifest.lua': '', 'script/src/fxmanifest.tlua': '', 'script/src/client/a.tlua': '', 'script/client/a.lua': '' })
-    extras = []
-    const escrow = await zipResource(join(base, 'script'))
-    expect(await entries(escrow.path)).toEqual(['script/client/a.lua', 'script/fxmanifest.lua'])
-    rmSync(escrow.path)
-    const open = await zipResource(join(base, 'script'), openSourceManifest)
-    expect(await entries(open.path)).toEqual(['script/client/a.lua', 'script/fxmanifest.lua', 'script/src/client/a.tlua', 'script/src/fxmanifest.tlua'])
-    rmSync(open.path)
-    rmSync(join(base, 'script/client/a.lua'))
-    await expect(zipResource(join(base, 'script'))).rejects.toThrow(/script\/src\/client\/a\.tlua has no built \.lua/)
   })
 })

@@ -21,7 +21,7 @@ interface Props {
 
 const ownPattern = (e: ZipEntry): string => (e.dir ? `${e.path}/` : e.path)
 
-const sourceLabel: Record<IgnoreSource, string> = { default: 'always skipped', global: 'rule for all scripts', local: 'rule for this script', escrow: 'typed source of an encrypted .lua' }
+const sourceLabel: Record<IgnoreSource, string> = { default: 'always skipped', global: 'rule for all scripts', local: 'rule for this script' }
 
 export default function ZipBrowser({ scriptPath, tree, local, onClose, onLocalChange }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
