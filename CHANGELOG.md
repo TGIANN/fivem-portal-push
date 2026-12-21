@@ -2,6 +2,19 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.13.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.12.0...v1.13.0) (2026-12-21)
+
+
+### New Features
+
+* **zip:** a rule can be for the escrow upload or the open source copy only; cfx-lua-ls projects build src into the resource ([9949109](https://github.com/TGIANN/fivem-portal-push/commit/9949109af97310b4a7feed377a18e73aba8ea877))
+* **zip:** drop .tlua support; cfx-lua-ls checks plain Lua now, so zips hold no typed sources to filter ([e8ae371](https://github.com/TGIANN/fivem-portal-push/commit/e8ae37160ca74ab179fa9df031ab1783b6e0e132))
+
+
+### Bug Fixes
+
+* a leftover .tlua never ships; the first open source copy is scanned for secrets before it uploads ([03bdb5a](https://github.com/TGIANN/fivem-portal-push/commit/03bdb5ad3c7b7d506b016abc08315755d946560c))
+
 ## [1.12.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.11.0...v1.12.0) (2026-12-14)
 
 
