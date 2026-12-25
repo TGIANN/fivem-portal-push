@@ -131,7 +131,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
     ? 'One copy for both games. The portal gives files it does not encrypt, like .ytd and .ytyp, to Legacy and Enhanced alike.'
     : hasEnhancedStream
       ? 'The Legacy download gets stream, the Enhanced download gets stream_enhanced. The folder on disk stays as it is.'
-      : 'This script has no stream_enhanced folder, so both downloads get the same files and the portal converts nothing for Enhanced.'
+      : 'This script has no stream_enhanced folder. Enhanced buyers get the same files as Legacy, and the portal no longer converts them. Turn this off, or add stream_enhanced first.'
 
   const bundleBroken = zip.tree?.extras.some((e) => e.error) ?? false
   const openBroken = openAsset !== null && openAsset.assetId === link.asset?.assetId
@@ -440,7 +440,7 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
             }}
           />
 
-          <Group header="GTA V Enhanced" footer={enhancedText}>
+          <Group header="GTA V Enhanced" footer={zip.tree?.split && !hasEnhancedStream ? <span className="text-orange">{enhancedText}</span> : enhancedText}>
             <Row>
               <span className="text-body">Pack Enhanced separately</span>
               <span className="ml-auto">
