@@ -5,6 +5,7 @@ import { isBetaVersion, versionFormat } from '../../shared/version'
 import { betaTag } from '../../shared/tags'
 import { busy, checkScript } from '../busy'
 import { runChecks } from '../checks'
+import { splitsEnhanced } from '../enhanced'
 import { scriptHistory } from '../history'
 import { log } from '../log'
 import { defaultUpdatePost, findAsset, planPush, runPlan, type PlanOptions, type PushPlan } from '../plan'
@@ -67,6 +68,8 @@ function showPlan(plan: PushPlan): Record<string, unknown> {
     replace: r.replace,
     changelog: r.changelog,
     openSourceCopy: r.open,
+    /** The zip holds a copy for Legacy and one for Enhanced. */
+    enhancedApart: splitsEnhanced(r.scriptPath),
     git: r.git,
     updatePost: r.update && {
       updateApi: r.update.api,

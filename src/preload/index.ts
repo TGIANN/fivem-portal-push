@@ -81,6 +81,7 @@ const api = {
   setGitDefault: (value: boolean) => call<AppConfig>('settings:gitDefault', value),
   setBuildDirs: (dirs: string[]) => call<AppConfig>('settings:buildDirs', dirs),
   setOpenAsset: (scriptPath: string, asset: AssetMapping | null) => call<AppConfig>('script:openAsset', scriptPath, asset),
+  setEnhanced: (scriptPath: string, on: boolean) => call<AppConfig>('script:enhanced', scriptPath, on),
   saveTags: (tags: ScriptTag[]) => call<AppConfig>('tags:save', tags),
   setScriptTags: (scriptPath: string, ids: string[]) => call<AppConfig>('script:tags', scriptPath, ids),
   rememberUpdate: (scriptPath: string, patch: { package?: TebexPackage; roleId?: string | null }) => call<AppConfig>('script:remember', scriptPath, patch),

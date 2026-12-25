@@ -34,6 +34,7 @@ const config: AppConfig = {
   lastPush: { 'tgiann-phone': { version: '1.4.0', commit: null, at: days(6) }, 'tgiann-hud': { version: '2.3.0', commit: null, at: days(2) } },
   git: { 'tgiann-phone': true },
   gitDefault: false,
+  enhanced: {},
   zipIgnore: ['*.psd'],
   packages: {},
   roles: {},
@@ -175,7 +176,7 @@ const treeSpec: Spec[] = [
   ['notes.txt', 640, local('notes.txt')]
 ]
 
-function zipTree(): ZipTree {
+function zipTree(name: string): ZipTree {
   const entries: ZipEntry[] = []
   const walk = (specs: Spec[], prefix: string, depth: number): { size: number; files: number } => {
     let size = 0
@@ -200,7 +201,7 @@ function zipTree(): ZipTree {
   }
   const total = walk(treeSpec, '', 0)
   const rules: IgnoreRule[] = [{ pattern: '.git/', source: 'default' }, { pattern: '*.psd', source: 'global' }, local('docs/'), local('notes.txt')]
-  return { rules, entries, includedFiles: total.files, includedSize: total.size, extras }
+  return { rules, entries, includedFiles: total.files, includedSize: total.size, extras, split: config.enhanced[name] ?? false }
 }
 
 const demoExtras: BundleItem[] = [
@@ -299,7 +300,7 @@ export const demoApi: Api = {
     return { id, name: asset.name, state: 'active', versions: versionsFor(asset.name) }
   },
   gitChanges: async (path) => (path.endsWith('tgiann-phone') ? { since: 'demo', files: changes } : { since: 'demo', files: [] }),
-  zipTree: async () => zipTree(),
+  zipTree: async (path) => zipTree(path.split('\\').pop()!),
   setLocalIgnore: async () => undefined,
   setGlobalIgnore: async () => config,
   setBundle: async (_, specs) => setBundle(specs),
@@ -331,6 +332,10 @@ export const demoApi: Api = {
     const name = path.split('\\').pop()!
     if (asset) config.openMappings[name] = asset
     else delete config.openMappings[name]
+    return { ...config }
+  },
+  setEnhanced: async (path, on) => {
+    config.enhanced[path.split('\\').pop()!] = on
     return { ...config }
   },
   saveTags: async (tags) => {

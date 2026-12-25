@@ -5,13 +5,15 @@ import { basename, join } from 'path'
 import { ZipFile } from 'yazl'
 import { bundleError, resolveBundle } from './bundle'
 import type { ZipCopy } from '../shared/types'
+import { splitGames, splitsEnhanced } from './enhanced'
 import { includedFiles } from './ignore'
 
 /**
  * `manifest` rewrites the script's own fxmanifest.lua inside the zip (the open source copy); the file on disk stays
- * as it is. The rules for that copy (`open:`) apply then, else the escrow upload's (`escrow:`).
+ * as it is. The rules for that copy (`open:`) apply then, else the escrow upload's (`escrow:`). `split`: the zip holds
+ * a copy for Legacy and one for Enhanced.
  */
-export async function zipResource(dir: string, manifest?: (content: string) => string): Promise<{ path: string; files: number; size: number; extras: number }> {
+export async function zipResource(dir: string, manifest?: (content: string) => string): Promise<{ path: string; files: number; size: number; extras: number; split: boolean }> {
   const name = basename(dir)
   const extras = await resolveBundle(dir)
   const invalid = bundleError(extras)
@@ -41,13 +43,15 @@ export async function zipResource(dir: string, manifest?: (content: string) => s
     else entries.set(item.name, item.path)
   }
 
+  const split = splitsEnhanced(dir)
+  const zipped = split ? await splitGames(entries, name) : entries
   const zip = new ZipFile()
-  for (const [path, source] of entries) {
+  for (const [path, source] of zipped) {
     if (typeof source === 'string') zip.addFile(source, path)
     else zip.addBuffer(source, path)
   }
   const out = await writeZip(zip, name)
-  return { path: out, files: entries.size, size: statSync(out).size, extras: extras.length }
+  return { path: out, files: zipped.size, size: statSync(out).size, extras: extras.length, split }
 }
 
 /** Zips files inside one folder named `name` at the zip root. */

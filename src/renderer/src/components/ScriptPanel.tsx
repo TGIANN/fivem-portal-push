@@ -126,6 +126,13 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
     await Promise.all([onPushed(), link.refresh(), git.reload(), zip.reload()])
   }
 
+  const hasEnhancedStream = zip.tree?.entries.some((e) => e.path === 'stream_enhanced' && !e.excludedBy) ?? false
+  const enhancedText = !zip.tree?.split
+    ? 'One copy for both games. The portal gives files it does not encrypt, like .ytd and .ytyp, to Legacy and Enhanced alike.'
+    : hasEnhancedStream
+      ? 'The Legacy download gets stream, the Enhanced download gets stream_enhanced. The folder on disk stays as it is.'
+      : 'This script has no stream_enhanced folder, so both downloads get the same files and the portal converts nothing for Enhanced.'
+
   const bundleBroken = zip.tree?.extras.some((e) => e.error) ?? false
   const openBroken = openAsset !== null && openAsset.assetId === link.asset?.assetId
   const canPush = auth === 'loggedIn' && (link.asset !== null || createAsset !== null) && !issue?.error && !bundleBroken && !openBroken && !pushing
@@ -432,6 +439,23 @@ export default function ScriptPanel({ script, config, auth, account, onAuthError
               await Promise.all([zip.reload(), git.reload()])
             }}
           />
+
+          <Group header="GTA V Enhanced" footer={enhancedText}>
+            <Row>
+              <span className="text-body">Pack Enhanced separately</span>
+              <span className="ml-auto">
+                <Switch
+                  checked={zip.tree?.split ?? false}
+                  disabled={!zip.tree || pushing}
+                  onCheckedChange={async (on) => {
+                    onConfig(await window.api.setEnhanced(script.path, on))
+                    await zip.reload()
+                  }}
+                  label="Pack Enhanced separately"
+                />
+              </span>
+            </Row>
+          </Group>
 
           <BundleSection
             scriptName={script.name}

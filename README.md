@@ -268,6 +268,19 @@ Always skipped: `.git`, `.github`, `.vscode`, `.idea`, `.claude`, `CLAUDE.md`, `
 
 The zip then holds `my-script/`, `my-lib/` and `README.md`. Sources must sit inside the script's git repo or one of your script folders (never your home folder itself) and can not be secret files like `server.cfg`, `.env` or `.git`, so a `.portalbundle` that came with someone else's resource can not pull in files from elsewhere on your PC. The version is written only to the script's own `fxmanifest.lua`, and the GitHub step commits only the script folder.
 
+## Legacy and Enhanced
+
+The portal has one download button for FiveM Legacy and one for GTA V Enhanced. From one folder with both `stream` and `stream_enhanced` it splits only the models it encrypts (`.ydr`, `.yft`, `.ydd`): other files, such as `.ytd` and `.ytyp`, land in both downloads.
+
+**GTA V Enhanced → Pack Enhanced separately** gives each button its own files. It is on by default for a script with a `stream_enhanced` folder, and every script has its own switch. The upload is still one zip and one version, with two copies of the script in it:
+
+| In the zip | `games` in its manifest | Files |
+|---|---|---|
+| `my-script/` | `gta5` | everything but `stream_enhanced` |
+| `[enhanced]/my-script/` | `gta5enhanced` | everything but `stream`; `'stream/...'` paths in the manifest become `'stream_enhanced/...'` |
+
+The portal puts each copy only in its own game's download. The folder on disk is not changed. The open source copy is split the same way; extra content outside the script folder keeps its own manifests and goes where those say. Without a `stream_enhanced` folder both copies hold the same files, and the portal no longer converts the script for Enhanced by itself.
+
 ## Open source copy
 
 The **Open source copy** section on a script links a second portal asset that gets an open source copy of every version you push. Pick one of your assets there, or press **New asset**: the app asks for the name (it suggests `<escrow asset> Open Source`) and creates the asset on the portal with the next push. Nothing is created before you push. A new asset is linked as soon as the portal makes it, so a failed push never makes a second one.

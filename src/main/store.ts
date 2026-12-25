@@ -17,6 +17,7 @@ const defaults: AppConfig = {
   lastPush: {},
   git: {},
   gitDefault: false,
+  enhanced: {},
   zipIgnore: [],
   packages: {},
   roles: {},

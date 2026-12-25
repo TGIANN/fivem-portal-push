@@ -5,6 +5,7 @@ import picomatch from 'picomatch'
 import type { IgnoreRule, ZipCopy, ZipEntry, ZipTree } from '../shared/types'
 import { parseRule, ruleFor } from '../shared/rules'
 import { bundleFile, resolveBundle, secretPatterns } from './bundle'
+import { splitsEnhanced } from './enhanced'
 import { getConfig } from './store'
 
 export const ignoreFile = '.portalignore'
@@ -170,7 +171,7 @@ export async function zipTree(dir: string, copy: ZipCopy = 'escrow'): Promise<Zi
     }
   }
 
-  return { rules, entries: main.entries, includedFiles: main.files, includedSize: main.size, extras }
+  return { rules, entries: main.entries, includedFiles: main.files, includedSize: main.size, extras, split: splitsEnhanced(dir) }
 }
 
 export function isExcluded(match: IgnoreMatcher, relPath: string): boolean {

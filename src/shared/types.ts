@@ -291,6 +291,8 @@ export interface AppConfig {
   lastPush: Record<string, LastPush>
   git: Record<string, boolean>
   gitDefault: boolean
+  /** Scripts whose switch for a separate Enhanced copy was changed; the others split when they have a stream_enhanced folder. */
+  enhanced: Record<string, boolean>
   zipIgnore: string[]
   packages: Record<string, TebexPackage>
   /** The tag picked for each script. null means "No tag"; a script without an entry starts with update.roleId. */
@@ -358,6 +360,8 @@ export interface ZipTree {
   includedFiles: number
   includedSize: number
   extras: BundleItem[]
+  /** The zip holds a copy for FiveM Legacy and one for GTA V Enhanced. */
+  split: boolean
 }
 
 export type AuthState = 'unknown' | 'checking' | 'loggedIn' | 'loggedOut'

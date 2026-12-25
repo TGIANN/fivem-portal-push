@@ -69,7 +69,7 @@ export async function push(req: PushRequest, emit: (p: PushProgress) => void, ca
     const zip = await zipResource(req.scriptPath)
     zipPath = zip.path
     zipInfo = { files: zip.files, size: zip.size }
-    step('zip', 'done', `${zip.files} files${zip.extras ? ` with ${zip.extras} extra ${zip.extras === 1 ? 'item' : 'items'}` : ''}, ${(zip.size / 1024 / 1024).toFixed(2)} MB`)
+    step('zip', 'done', `${zip.files} files${zip.extras ? ` with ${zip.extras} extra ${zip.extras === 1 ? 'item' : 'items'}` : ''}${zip.split ? ', Legacy and Enhanced apart' : ''}, ${(zip.size / 1024 / 1024).toFixed(2)} MB`)
 
     stopIfCancelled()
     step('versions', 'running')

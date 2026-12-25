@@ -13,6 +13,7 @@ import { busy, checkScript } from './busy'
 import { runChecks } from './checks'
 import { listDownloadables, runDownloads } from './downloads'
 import { folderProblem, runEncrypt } from './encrypt'
+import { splitsByDefault } from './enhanced'
 import { changedFiles, gitRoot } from './git'
 import { scriptHistory } from './history'
 import { compileRules, ignoreRules, isExcluded, writeLocalPatterns, zipTree } from './ignore'
@@ -165,6 +166,13 @@ handle('script:openAsset', (scriptPath: string, asset: AssetMapping | null) => {
   return updateConfig((cfg) => {
     if (asset) cfg.openMappings[name] = { assetId: Number(asset.assetId), assetName: String(asset.assetName) }
     else delete cfg.openMappings[name]
+  })
+})
+handle('script:enhanced', (scriptPath: string, on: boolean) => {
+  const dir = checkScript(scriptPath)
+  return updateConfig((cfg) => {
+    if (on === splitsByDefault(dir)) delete cfg.enhanced[basename(dir)]
+    else cfg.enhanced[basename(dir)] = Boolean(on)
   })
 })
 handle('settings:secret', (name: SecretName, value: string | null) => {

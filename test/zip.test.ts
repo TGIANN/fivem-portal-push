@@ -7,12 +7,13 @@ import type { BundleItem } from '../src/shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 let zipIgnore: string[] = []
-vi.mock('../src/main/store', () => ({ getConfig: () => ({ zipIgnore, buildDirs: [] }) }))
+let enhanced: Record<string, boolean> = {}
+vi.mock('../src/main/store', () => ({ getConfig: () => ({ zipIgnore, buildDirs: [], enhanced }) }))
 let extras: BundleItem[] = []
 vi.mock('../src/main/bundle', async (real) => ({ ...(await real<typeof import('../src/main/bundle')>()), resolveBundle: async () => extras, bundleError: () => null }))
 
 const { zipResource } = await import('../src/main/zip')
-const { openSourceManifest } = await import('../src/main/manifest')
+const { gameManifest, openSourceManifest } = await import('../src/main/manifest')
 
 let root = ''
 afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -64,6 +65,63 @@ describe('zipResource', () => {
     const { path } = await zipResource(join(base, 'script'), () => '-- open')
     expect(await entries(path)).toEqual(['script/fxmanifest.lua', 'script/main.lua'])
     rmSync(path)
+  })
+})
+
+describe('Legacy and Enhanced apart', () => {
+  afterEach(() => (enhanced = {}))
+
+  const manifest = `fx_version 'cerulean'\ngames { "gta5", "gta5enhanced" }\nfiles { 'stream/*.ytyp' }\ndata_file 'DLC_ITYP_REQUEST' "stream/a.ytyp"\n`
+  const script = { 'script/fxmanifest.lua': manifest, 'script/main.lua': '', 'script/stream/a.ytyp': 'old', 'script/stream_enhanced/a.ytyp': 'new' }
+
+  it('gives each game its own stream folder, when the script has stream_enhanced', async () => {
+    const base = folder({ ...script, 'extra/one.lua': '', 'extra/README.md': '' })
+    extras = [extra(join(base, 'extra/one.lua'), 'script/client/one.lua'), extra(join(base, 'extra/README.md'), 'README.md')]
+    const { path, split, files } = await zipResource(join(base, 'script'))
+    const list = await entries(path)
+    expect(list).toEqual([
+      'README.md',
+      '[enhanced]/script/client/one.lua',
+      '[enhanced]/script/fxmanifest.lua',
+      '[enhanced]/script/main.lua',
+      '[enhanced]/script/stream_enhanced/a.ytyp',
+      'script/client/one.lua',
+      'script/fxmanifest.lua',
+      'script/main.lua',
+      'script/stream/a.ytyp'
+    ])
+    expect([split, files]).toEqual([true, list.length])
+    rmSync(path)
+  })
+
+  it('follows the switch of the script', async () => {
+    const base = folder({ ...script, 'plain/fxmanifest.lua': `game 'gta5'`, 'plain/stream/a.ycd': '' })
+    extras = []
+    enhanced = { script: false, plain: true }
+    const off = await zipResource(join(base, 'script'))
+    expect(await entries(off.path)).toEqual(['script/fxmanifest.lua', 'script/main.lua', 'script/stream/a.ytyp', 'script/stream_enhanced/a.ytyp'])
+    rmSync(off.path)
+    const on = await zipResource(join(base, 'plain'))
+    expect(await entries(on.path)).toEqual(['[enhanced]/plain/fxmanifest.lua', '[enhanced]/plain/stream/a.ycd', 'plain/fxmanifest.lua', 'plain/stream/a.ycd'])
+    rmSync(on.path)
+  })
+
+  it('names one game per manifest and points stream paths at stream_enhanced', () => {
+    expect(gameManifest(manifest, 'gta5', true)).toBe(manifest.replace(`games { "gta5", "gta5enhanced" }`, `games { 'gta5' }`))
+    expect(gameManifest(manifest, 'gta5enhanced', true)).toBe(`fx_version 'cerulean'\ngames { 'gta5enhanced' }\nfiles { 'stream_enhanced/*.ytyp' }\ndata_file 'DLC_ITYP_REQUEST' "stream_enhanced/a.ytyp"\n`)
+    expect(gameManifest(manifest, 'gta5enhanced', false)).toContain(`'stream/*.ytyp'`)
+  })
+
+  it.each([
+    [`game 'gta5'\r\nversion '1'\r\n`, `games { 'gta5enhanced' }\r\nversion '1'\r\n`],
+    [`games({\n  'rdr3', -- red\n  'gta5'\n})\nversion '1'`, `games { 'gta5enhanced' }\nversion '1'`],
+    [`game 'gta5'\ngame 'rdr3'\n-- game 'gta5'\n`, `games { 'gta5enhanced' }\n-- game 'gta5'\n`],
+    [`version '1'`, `games { 'gta5enhanced' }\nversion '1'`]
+  ])('reads the game written as %j', (from, to) => expect(gameManifest(from, 'gta5enhanced', false)).toBe(to))
+
+  it('keeps RedM in the Legacy copy, and stops on a game it can not rewrite', () => {
+    expect(gameManifest(`games { 'rdr3', 'gta5', 'gta5enhanced' }`, 'gta5', false)).toContain(`games { 'gta5', 'rdr3' }`)
+    expect(() => gameManifest(`fx_version 'cerulean' game 'gta5'`, 'gta5enhanced', false)).toThrow(/Could not set the game/)
   })
 })
 

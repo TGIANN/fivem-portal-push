@@ -37,6 +37,7 @@ const rules: Record<Exclude<keyof SyncedSettings, 'update' | 'servers'>, Check> 
   lastPush: recordOf(isPlain),
   git: recordOf(flag),
   gitDefault: flag,
+  enhanced: recordOf(flag),
   zipIgnore: texts,
   packages: recordOf(isPlain),
   roles: recordOf((v) => v === null || roleId(v)),
