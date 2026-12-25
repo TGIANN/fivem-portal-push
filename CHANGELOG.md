@@ -2,6 +2,19 @@
 
 All notable changes to FiveM Portal Push. Versions follow [semantic versioning](https://semver.org/); the newest is on top.
 
+## [1.14.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+
+### New Features
+
+* **ui:** warn when Enhanced is packed separately for a script without stream_enhanced ([d90a7f2](https://github.com/TGIANN/fivem-portal-push/commit/d90a7f2947a4a648aa35e62556677f00567f87b2))
+* **zip:** a script with a stream_enhanced folder uploads separate Legacy and Enhanced copies, with a switch per script ([da8dcfd](https://github.com/TGIANN/fivem-portal-push/commit/da8dcfd869b065f53a7e08627be28b422100fc3a))
+
+
+### Bug Fixes
+
+* **zip:** read the games of a manifest past its comments and strings, and keep Enhanced-only scripts out of the Legacy download ([8d86155](https://github.com/TGIANN/fivem-portal-push/commit/8d86155a4cbd744de55d4a714cb5dc5ae1819803))
+
 ## [1.13.0](https://github.com/TGIANN/fivem-portal-push/compare/v1.12.0...v1.13.0) (2026-12-21)
 
 
