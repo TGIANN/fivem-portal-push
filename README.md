@@ -279,7 +279,7 @@ The portal has one download button for FiveM Legacy and one for GTA V Enhanced. 
 | `my-script/` | `gta5` | everything but `stream_enhanced` |
 | `[enhanced]/my-script/` | `gta5enhanced` | everything but `stream`; `'stream/...'` paths in the manifest become `'stream_enhanced/...'` |
 
-The portal puts each copy only in its own game's download. The folder on disk is not changed. The open source copy is split the same way; extra content outside the script folder keeps its own manifests and goes where those say. Without a `stream_enhanced` folder both copies hold the same files, and the portal no longer converts the script for Enhanced by itself.
+The portal puts each copy only in its own game's download. The folder on disk is not changed. A script whose manifest names only `gta5enhanced` is uploaded as it is. The open source copy is split the same way; extra content outside the script folder keeps its own manifests and goes where those say. Without a `stream_enhanced` folder both copies hold the same files, and the portal no longer converts the script for Enhanced by itself.
 
 ## Open source copy
 

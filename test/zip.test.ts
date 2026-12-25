@@ -115,13 +115,25 @@ describe('Legacy and Enhanced apart', () => {
   it.each([
     [`game 'gta5'\r\nversion '1'\r\n`, `games { 'gta5enhanced' }\r\nversion '1'\r\n`],
     [`games({\n  'rdr3', -- red\n  'gta5'\n})\nversion '1'`, `games { 'gta5enhanced' }\nversion '1'`],
-    [`game 'gta5'\ngame 'rdr3'\n-- game 'gta5'\n`, `games { 'gta5enhanced' }\n-- game 'gta5'\n`],
+    [`game 'gta5'\ngame 'rdr3'\n-- game 'gta5'\n`, `games { 'gta5enhanced' }\n\n-- game 'gta5'\n`],
+    [`description 'Phone game'\ngame 'gta5'`, `description 'Phone game'\ngames { 'gta5enhanced' }`],
+    [`game 'gta5'\ndependencies { 'ps-mini-game', 'ox_lib' }`, `games { 'gta5enhanced' }\ndependencies { 'ps-mini-game', 'ox_lib' }`],
+    [`--[[\ngame 'rdr3'\n]]\ngame 'gta5' -- it's`, `--[[\ngame 'rdr3'\n]]\ngames { 'gta5enhanced' } -- it's`],
+    [`fx_version 'cerulean' game 'gta5'`, `fx_version 'cerulean' games { 'gta5enhanced' }`],
     [`version '1'`, `games { 'gta5enhanced' }\nversion '1'`]
   ])('reads the game written as %j', (from, to) => expect(gameManifest(from, 'gta5enhanced', false)).toBe(to))
 
-  it('keeps RedM in the Legacy copy, and stops on a game it can not rewrite', () => {
+  it('makes no Legacy copy of a script only for Enhanced', async () => {
+    const base = folder({ 'script/fxmanifest.lua': `games { 'gta5enhanced' }`, 'script/stream_enhanced/a.ytd': '' })
+    extras = []
+    const { path, split } = await zipResource(join(base, 'script'))
+    expect(await entries(path)).toEqual(['script/fxmanifest.lua', 'script/stream_enhanced/a.ytd'])
+    expect(split).toBe(false)
+    rmSync(path)
+  })
+
+  it('keeps RedM in the Legacy copy', () => {
     expect(gameManifest(`games { 'rdr3', 'gta5', 'gta5enhanced' }`, 'gta5', false)).toContain(`games { 'gta5', 'rdr3' }`)
-    expect(() => gameManifest(`fx_version 'cerulean' game 'gta5'`, 'gta5enhanced', false)).toThrow(/Could not set the game/)
   })
 })
 

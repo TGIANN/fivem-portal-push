@@ -37,31 +37,34 @@ export function openSourceManifest(content: string): string {
   return [rest, '', '-- Open source copy: no Lua file is encrypted', 'escrow_ignore {', ...openSourceIgnore.map((p) => `    '${p}',`), '}', ''].join(eol)
 }
 
-// game 'x', games { ... } and games({ ... }), each with the rest of its line.
-const gameEntry = /^[ \t]*games?\b\s*\(?\s*(?:\{[^}]*\}|(['"])[^'"\r\n]*\1)[^\S\r\n]*\)?[^\S\r\n]*(?:--[^\r\n]*)?(\r?\n|$)/gm
-const comment = /--\[\[[\s\S]*?\]\]|--[^\r\n]*/g
+const commentOrString = /--\[(=*)\[[\s\S]*?\]\1\]|--[^\r\n]*|\[(=*)\[[\s\S]*?\]\2\]|(['"])(?:\\[\s\S]|(?!\3)[^\\\r\n])*\3/g
 
-function gamesOf(content: string): string[] {
-  const entries = content.replace(comment, '').matchAll(/\bgames?\b\s*\(?\s*(\{[^}]*\}|"[^"]*"|'[^']*')/g)
-  return [...entries].flatMap((m) => [...m[1].matchAll(/(['"])(.*?)\1/g)].map((s) => s[2]))
+// The same text at the same positions, with comments blank and every quoted string filled with x.
+const maskLua = (content: string): string =>
+  content.replace(commentOrString, (text) => (/^['"]/.test(text) ? text[0] + 'x'.repeat(text.length - 2) + text[0] : text.replace(/[^\r\n]/g, ' ')))
+
+/** Every `game 'x'`, `games { ... }` and `games({ ... })` of a manifest: where it is and the games it names. */
+function gameEntries(content: string): { start: number; end: number; games: string[] }[] {
+  const entries = maskLua(content).matchAll(/\bgames?\s*(?:\(\s*)?(?:\{[^}]*\}|(['"])x*\1)(?:\s*\))?/g)
+  return [...entries].map((m) => {
+    const strings = [...m[0].matchAll(/(['"])x*\1/g)]
+    return { start: m.index, end: m.index + m[0].length, games: strings.map((s) => content.slice(m.index + s.index + 1, m.index + s.index + s[0].length - 1)) }
+  })
 }
+
+/** The games an fxmanifest.lua names. */
+export const manifestGames = (content: string): string[] => gameEntries(content).flatMap((e) => e.games)
 
 /**
  * The manifest of one game's copy (see splitGames). The Legacy copy keeps every game but gta5enhanced; the Enhanced
  * copy names only gta5enhanced and, when it has a `stream_enhanced` folder, its `stream/...` paths point there.
  */
 export function gameManifest(content: string, game: 'gta5' | 'gta5enhanced', ownStream: boolean): string {
-  const games = game === 'gta5enhanced' ? [game] : [...new Set(['gta5', ...gamesOf(content).filter((g) => g !== 'gta5enhanced')])]
-  const eol = content.includes('\r\n') ? '\r\n' : '\n'
+  const entries = gameEntries(content)
+  const games = game === 'gta5enhanced' ? [game] : [...new Set(['gta5', ...manifestGames(content).filter((g) => g !== 'gta5enhanced')])]
   const line = `games { ${games.map((g) => `'${g}'`).join(', ')} }`
-  let placed = false
-  let out = content.replace(gameEntry, () => {
-    if (placed) return ''
-    placed = true
-    return line + eol
-  })
-  if (!placed) out = line + eol + out
-  // A game left in a form not read above would put this copy in the other game's download.
-  if (gamesOf(out).join() !== games.join()) throw new Error('Could not set the game in fxmanifest.lua. Write it as one line of its own: games { "gta5", "gta5enhanced" }')
+  let out = content
+  for (const [i, entry] of [...entries.entries()].reverse()) out = out.slice(0, entry.start) + (i === 0 ? line : '') + out.slice(entry.end)
+  if (!entries.length) out = line + (content.includes('\r\n') ? '\r\n' : '\n') + out
   return game === 'gta5enhanced' && ownStream ? out.replace(/(['"])((?:\.\/)?)stream(?=\/)/g, '$1$2stream_enhanced') : out
 }

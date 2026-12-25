@@ -43,15 +43,14 @@ export async function zipResource(dir: string, manifest?: (content: string) => s
     else entries.set(item.name, item.path)
   }
 
-  const split = splitsEnhanced(dir)
-  const zipped = split ? await splitGames(entries, name) : entries
+  const zipped = splitsEnhanced(dir) ? await splitGames(entries, name) : entries
   const zip = new ZipFile()
   for (const [path, source] of zipped) {
     if (typeof source === 'string') zip.addFile(source, path)
     else zip.addBuffer(source, path)
   }
   const out = await writeZip(zip, name)
-  return { path: out, files: zipped.size, size: statSync(out).size, extras: extras.length, split }
+  return { path: out, files: zipped.size, size: statSync(out).size, extras: extras.length, split: zipped !== entries }
 }
 
 /** Zips files inside one folder named `name` at the zip root. */
